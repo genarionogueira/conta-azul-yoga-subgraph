@@ -2,6 +2,7 @@ import type { JWTPayload } from 'jose'
 import type { AuthSettings } from './settings.js'
 import { BearerAuthError, extractBearerToken, verifyBearerToken } from './verify-bearer.js'
 import { resolveTenantId } from './tenant-context.js'
+import { extractUserContext } from './user-context.js'
 import type { AppContext } from '../../context.js'
 
 export async function buildWsAppContext(
@@ -28,9 +29,12 @@ export async function buildWsAppContext(
   }
 
   const tenantId = resolveTenantId(authClaims, authSettings.jwtRequired)
+  const userContext = extractUserContext(authClaims)
   return {
     tenantId,
     authClaims,
+    userId: userContext.userId,
+    roles: userContext.roles,
     storeId: undefined,
     contaAzulClient: undefined,
   }

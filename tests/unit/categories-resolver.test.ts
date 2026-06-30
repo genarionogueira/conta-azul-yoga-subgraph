@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { makeConnectionResolver } from '../../src/lib/entity/resolvers.js'
 import type { EntityDef } from '../../src/lib/entity/types.js'
-import { createTestContext } from '../helpers/test-context.js'
+import { createTestContext, TEST_TENANT_ID } from '../helpers/test-context.js'
 
 const categoryEntity: EntityDef = {
   name: 'ContaAzulCategory',
@@ -59,6 +59,16 @@ vi.mock('../../src/context.js', () => ({
   listConnectedStoreIds: vi.fn().mockResolvedValue(['store-1']),
 }))
 
+const findActiveByStoreId = vi.fn()
+const listByTenant = vi.fn()
+
+vi.mock('../../src/lib/credentials/index.js', () => ({
+  connectionRepository: {
+    findActiveByStoreId: (...args: unknown[]) => findActiveByStoreId(...args),
+    listByTenant: (...args: unknown[]) => listByTenant(...args),
+  },
+}))
+
 describe('contaAzulCategories resolver (entity factory)', () => {
   const contaAzulCategories = makeConnectionResolver(categoryEntity)
   const contaAzulCategoriesCached = makeConnectionResolver(categoryEntityWithCache)
@@ -66,6 +76,14 @@ describe('contaAzulCategories resolver (entity factory)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     ensureFreshCache.mockResolvedValue(undefined)
+    findActiveByStoreId.mockImplementation(async (_tenantId: string, storeId: string) => ({
+      tenantId: TEST_TENANT_ID,
+      storeId,
+      status: 'ACTIVE',
+    }))
+    listByTenant.mockResolvedValue([
+      { tenantId: TEST_TENANT_ID, storeId: 'store-1', status: 'ACTIVE' },
+    ])
   })
 
   it('GivenMongoReturnsData_WhenQueryingCategories_ThenReturnsConnectionWithStoreId', async () => {
@@ -91,12 +109,18 @@ describe('contaAzulCategories resolver (entity factory)', () => {
 
     const result = await contaAzulCategories(
       {},
-      { where: { tipo: { _eq: 'RECEITA' } }, first: 10 }
+      { where: { tipo: { _eq: 'RECEITA' } }, first: 10 },
+      createTestContext(),
     )
 
     expect(buildConnection).toHaveBeenCalledWith(
       expect.anything(),
-      { where: { tipo: { _eq: 'RECEITA' } }, first: 10 },
+      {
+        where: {
+          _and: [{ tipo: { _eq: 'RECEITA' } }, { storeId: { _in: ['store-1'] } }],
+        },
+        first: 10,
+      },
       { id: 1 }
     )
     expect(result).toEqual(connection)
@@ -140,7 +164,9 @@ describe('contaAzulCategories resolver (entity factory)', () => {
   it('GivenMongoThrows_WhenQueryingCategories_ThenPropagatesError', async () => {
     buildConnection.mockRejectedValue(new Error('MongoDB query failed'))
 
-    await expect(contaAzulCategories({}, {})).rejects.toThrow('MongoDB query failed')
+    await expect(contaAzulCategories({}, {}, createTestContext())).rejects.toThrow(
+      'MongoDB query failed'
+    )
   })
 
   it('GivenCacheDirective_WhenQueryingCategories_ThenCallsEnsureFreshCacheFirst', async () => {
@@ -185,7 +211,7 @@ describe('contaAzulCategories resolver (entity factory)', () => {
       diagnostics: [],
     })
 
-    await contaAzulCategories({}, { where: { storeId: { _eq: 'store-1' } } })
+    await contaAzulCategories({}, { where: { storeId: { _eq: 'store-1' } } }, createTestContext())
 
     expect(ensureFreshCache).not.toHaveBeenCalled()
   })

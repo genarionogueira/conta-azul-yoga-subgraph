@@ -1,6 +1,7 @@
 import type { Document } from 'mongodb'
 import type { AppContext } from '../../context.js'
 import { getTokenStore } from '../../context.js'
+import { applyStoreAccessFloor } from '../auth/store-access.js'
 import { requireTenant } from '../auth/tenant-context.js'
 import { ensureFreshCache, logCache, metaKey, parseTtl, writeMeta } from '../cache/index.js'
 import { extractStoreIdsFromWhere } from '../diagnostics/extract-store-ids.js'
@@ -59,7 +60,12 @@ export function makeConnectionResolver(entity: EntityDef) {
     const repo = new MongoRepository<Document>(getDb().collection(entity.mongo.collection))
     const sort = buildMongoSort(args.order_by ?? null) ?? { id: 1 }
     const { order_by: _orderBy, ...connectionArgs } = args
-    const connection = await buildConnection(repo, connectionArgs, sort)
+    const flooredWhere = await applyStoreAccessFloor(context, connectionArgs.where ?? null)
+    const connection = await buildConnection(
+      repo,
+      { ...connectionArgs, where: flooredWhere },
+      sort
+    )
 
     if (connection.totalCount === 0) {
       connection.diagnostics = await diagnoseEntityQuery({
@@ -87,9 +93,10 @@ export function makeAggregateResolver(entity: EntityDef) {
     await maybeEnsureFreshCache(entity, args.where ?? null, context)
 
     const repo = new MongoRepository<Document>(getDb().collection(entity.mongo.collection))
-    const count = await repo.count(args.where, args.distinct_on)
+    const flooredWhere = await applyStoreAccessFloor(context, args.where ?? null)
+    const count = await repo.count(flooredWhere, args.distinct_on)
     const nodes = await repo.findMany({
-      where: args.where,
+      where: flooredWhere,
       distinctOn: args.distinct_on,
       limit: 100,
     })

@@ -6,11 +6,14 @@ import { resolveTenantId } from './lib/auth/tenant-context.js'
 import { loadAuthSettings } from './lib/auth/settings.js'
 import { connectionService, tenantTokenStore } from './lib/credentials/index.js'
 import { extractStoreId } from './lib/extract-store-id.js'
+import { extractUserContext } from './lib/auth/user-context.js'
 import { TenantTokenStore, type ContaAzulToken } from './lib/token-resolver.js'
 
 export interface AppContext {
   tenantId: string
   authClaims?: JWTPayload
+  userId?: string
+  roles: string[]
   storeId: string | undefined
   contaAzulClient: ContaAzulClient | undefined
 }
@@ -40,6 +43,7 @@ export async function buildContext(_initial: YogaInitialContext): Promise<AppCon
   const authSettings = loadAuthSettings()
   const tenantId = resolveTenantId(authClaims, authSettings.jwtRequired)
   const storeId = extractStoreId(_initial.request)
+  const userContext = extractUserContext(authClaims)
 
   const contaAzulClient =
     storeId !== undefined
@@ -49,6 +53,8 @@ export async function buildContext(_initial: YogaInitialContext): Promise<AppCon
   return {
     tenantId,
     authClaims,
+    userId: userContext.userId,
+    roles: userContext.roles,
     storeId,
     contaAzulClient,
   }

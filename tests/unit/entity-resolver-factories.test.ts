@@ -67,10 +67,28 @@ vi.mock('../../src/lib/diagnostics/generic-query.js', () => ({
   diagnoseEntityQuery: (...args: unknown[]) => diagnoseEntityQuery(...args),
 }))
 
+const findActiveByStoreId = vi.fn()
+const listByTenant = vi.fn()
+
+vi.mock('../../src/lib/credentials/index.js', () => ({
+  connectionRepository: {
+    findActiveByStoreId: (...args: unknown[]) => findActiveByStoreId(...args),
+    listByTenant: (...args: unknown[]) => listByTenant(...args),
+  },
+}))
+
 describe('entity resolver factories', () => {
   beforeEach(async () => {
     clearRestAdaptersForTest()
     vi.clearAllMocks()
+    findActiveByStoreId.mockImplementation(async (_tenantId: string, storeId: string) => ({
+      tenantId: TEST_TENANT_ID,
+      storeId,
+      status: 'ACTIVE',
+    }))
+    listByTenant.mockResolvedValue([
+      { tenantId: TEST_TENANT_ID, storeId: 's1', status: 'ACTIVE' },
+    ])
     const { getDb } = await import('../../src/lib/mongo/connection.js')
     vi.mocked(getDb).mockReturnValue({
       collection: () => createCollectionMock([{ id: '1', storeId: 's1' }]),
