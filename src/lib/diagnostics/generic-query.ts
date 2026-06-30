@@ -1,8 +1,10 @@
 import type { Db } from 'mongodb'
+import type { ConnectionRepository } from '../connections/connection-repository.js'
 import type { BoolExp } from '../filter/types.js'
 import type { EntityDef } from '../entity/types.js'
 import { MongoRepository } from '../mongo/repository.js'
 import type { TenantTokenStore } from '../credentials/tenant-token-store.js'
+import { resolveConnectionCandidates } from './connection-candidates.js'
 import { extractStoreIdsFromWhere } from './extract-store-ids.js'
 import {
   CategoryQueryDiagnosticCode,
@@ -64,11 +66,14 @@ async function diagnoseSingleStore(
   tenantId: string,
   storeId: string,
   tokenStore: TenantTokenStore,
-  repo: MongoRepository<{ storeId: string }>,
+  connectionRepository: ConnectionRepository,
+  repo: MongoRepository<{ storeId: string; tenantId?: string }>,
   syncMutationName: string
 ): Promise<CategoryQueryDiagnostic | null> {
   const token = await tokenStore.getToken(tenantId, storeId)
-  const registered = await tokenStore.isStoreRegistered(tenantId, storeId)
+  const mongoActive = await connectionRepository.findActiveByStoreId(tenantId, storeId)
+  const registered =
+    (await tokenStore.isStoreRegistered(tenantId, storeId)) || mongoActive !== null
 
   if (!token) {
     if (registered) {
@@ -77,7 +82,9 @@ async function diagnoseSingleStore(
     return storeNotConnectedDiagnostic(storeId)
   }
 
-  const mongoCount = await repo.count({ storeId: { _eq: storeId } })
+  const mongoCount = await repo.count({
+    _and: [{ storeId: { _eq: storeId } }, { tenantId: { _eq: tenantId } }],
+  })
   if (mongoCount === 0) {
     return dataNotSyncedDiagnostic(storeId, syncMutationName)
   }
@@ -85,15 +92,27 @@ async function diagnoseSingleStore(
   return null
 }
 
+async function listActiveMongoStoreIds(
+  connectionRepository: ConnectionRepository,
+  tenantId: string
+): Promise<string[]> {
+  const connections = await connectionRepository.listByTenant(tenantId)
+  return connections
+    .filter((connection) => connection.status === 'ACTIVE')
+    .map((connection) => connection.storeId)
+    .sort()
+}
+
 export async function diagnoseEntityQuery(args: {
   entity: EntityDef
   tenantId: string
   where?: BoolExp | null
   tokenStore: TenantTokenStore
+  connectionRepository: ConnectionRepository
   db: Db
   syncMutationName: string
 }): Promise<CategoryQueryDiagnostic[]> {
-  const { entity, tenantId, where, tokenStore, db, syncMutationName } = args
+  const { entity, tenantId, where, tokenStore, connectionRepository, db, syncMutationName } = args
 
   try {
     await tokenStore.ping()
@@ -101,13 +120,15 @@ export async function diagnoseEntityQuery(args: {
     return [redisUnavailableDiagnostic()]
   }
 
-  const repo = new MongoRepository<{ storeId: string }>(
+  const repo = new MongoRepository<{ storeId: string; tenantId?: string }>(
     db.collection(entity.mongo.collection)
   )
   const storeIds = extractStoreIdsFromWhere(where)
 
   if (storeIds.length === 0) {
-    const candidates = await tokenStore.listRegisteredStoreIds(tenantId)
+    const mongoStoreIds = await listActiveMongoStoreIds(connectionRepository, tenantId)
+    const redisStoreIds = await tokenStore.listRegisteredStoreIds(tenantId)
+    const candidates = resolveConnectionCandidates(mongoStoreIds, redisStoreIds)
 
     if (candidates.length === 0) {
       return [noConnectedStoresDiagnostic(syncMutationName)]
@@ -119,6 +140,7 @@ export async function diagnoseEntityQuery(args: {
         tenantId,
         storeId,
         tokenStore,
+        connectionRepository,
         repo,
         syncMutationName
       )
@@ -133,6 +155,7 @@ export async function diagnoseEntityQuery(args: {
       tenantId,
       storeId,
       tokenStore,
+      connectionRepository,
       repo,
       syncMutationName
     )

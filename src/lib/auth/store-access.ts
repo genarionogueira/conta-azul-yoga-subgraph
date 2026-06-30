@@ -19,7 +19,7 @@ export async function requireStoreAccess(
   }
 }
 
-async function listOwnedStoreIds(context: AppContext | undefined): Promise<string[]> {
+export async function listOwnedStoreIds(context: AppContext | undefined): Promise<string[]> {
   const tenantId = requireTenant(context)
   const connections = await connectionRepository.listByTenant(tenantId)
   return connections

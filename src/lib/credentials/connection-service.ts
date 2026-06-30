@@ -410,6 +410,8 @@ export class ConnectionService {
 
       let connectionId: string
       let reconcileMode: SyncMode = 'BACKFILL'
+      let createdThisRequest = false
+      let reactivatedThisRequest = false
 
       const existing = await this.deps.connectionRepository.findByContaAzulAccountId(
         tenantId,
@@ -418,6 +420,7 @@ export class ConnectionService {
 
       if (existing?.status === 'DISCONNECTED') {
         connectionId = existing.connectionId
+        reactivatedThisRequest = true
         const oldStoreId = resolveStoreId(existing)
         await this.deps.connectionRepository.reactivate(
           tenantId,
@@ -458,13 +461,23 @@ export class ConnectionService {
           displayName
         )
         connectionId = created.connectionId
+        createdThisRequest = true
       }
 
       const stored: ContaAzulToken = {
         ...token,
         connected_at: Date.now(),
       }
-      await this.deps.tokenStore.saveConnection(tenantId, connectionId, storeId, stored)
+      try {
+        await this.deps.tokenStore.saveConnection(tenantId, connectionId, storeId, stored)
+      } catch (redisErr) {
+        if (createdThisRequest) {
+          await this.deps.connectionRepository.delete(tenantId, connectionId)
+        } else if (reactivatedThisRequest) {
+          await this.deps.connectionRepository.softDisconnect(tenantId, connectionId)
+        }
+        throw redisErr
+      }
 
       console.info(
         `[credentials] connect tenant=${tenantId} store=${storeId} connectionId=${connectionId} actor=${auditActor(authClaims)}`

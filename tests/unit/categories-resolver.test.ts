@@ -127,7 +127,7 @@ describe('contaAzulCategories resolver (entity factory)', () => {
     expect(diagnoseEntityQuery).not.toHaveBeenCalled()
   })
 
-  it('GivenEmptyConnection_WhenQueryingCategories_ThenAttachesDiagnostics', async () => {
+  it('GivenEmptyUnscopedConnection_WhenQueryingCategories_ThenAttachesDiagnostics', async () => {
     const connection = {
       edges: [],
       nodes: [],
@@ -145,11 +145,32 @@ describe('contaAzulCategories resolver (entity factory)', () => {
         code: 'TOKEN_MISSING',
         message: 'No token',
         hint: 'Re-auth',
-        storeId: 'butanta',
+        storeId: 'store-1',
       },
     ]
     buildConnection.mockResolvedValue(connection)
     diagnoseEntityQuery.mockResolvedValue(diagnostics)
+
+    const result = await contaAzulCategories({}, {}, createTestContext())
+
+    expect(diagnoseEntityQuery).toHaveBeenCalled()
+    expect(result.diagnostics).toEqual(diagnostics)
+  })
+
+  it('GivenEmptyFilteredConnection_WhenQueryingCategories_ThenSkipsDiagnostics', async () => {
+    const connection = {
+      edges: [],
+      nodes: [],
+      pageInfo: {
+        hasNextPage: false,
+        hasPreviousPage: false,
+        startCursor: null,
+        endCursor: null,
+      },
+      totalCount: 0,
+      diagnostics: [],
+    }
+    buildConnection.mockResolvedValue(connection)
 
     const result = await contaAzulCategories(
       {},
@@ -157,8 +178,8 @@ describe('contaAzulCategories resolver (entity factory)', () => {
       createTestContext()
     )
 
-    expect(diagnoseEntityQuery).toHaveBeenCalled()
-    expect(result.diagnostics).toEqual(diagnostics)
+    expect(diagnoseEntityQuery).not.toHaveBeenCalled()
+    expect(result.diagnostics).toEqual([])
   })
 
   it('GivenMongoThrows_WhenQueryingCategories_ThenPropagatesError', async () => {

@@ -1,7 +1,9 @@
 import type { Document } from 'mongodb'
 import type { AppContext } from '../../context.js'
 import { getTokenStore } from '../../context.js'
-import { applyStoreAccessFloor } from '../auth/store-access.js'
+import { applyStoreAccessFloor, listOwnedStoreIds } from '../auth/store-access.js'
+import { shouldExplainEmptyResult } from '../diagnostics/connection-candidates.js'
+import { connectionRepository } from '../credentials/index.js'
 import { requireTenant } from '../auth/tenant-context.js'
 import { ensureFreshCache, logCache, metaKey, parseTtl, writeMeta } from '../cache/index.js'
 import { extractStoreIdsFromWhere } from '../diagnostics/extract-store-ids.js'
@@ -68,16 +70,22 @@ export function makeConnectionResolver(entity: EntityDef) {
     )
 
     if (connection.totalCount === 0) {
-      connection.diagnostics = await diagnoseEntityQuery({
-        entity,
-        tenantId: requireTenant(context),
-        where: args.where ?? null,
-        tokenStore: getTokenStore(),
-        db: getDb(),
-        syncMutationName: entity.rest
-          ? syncMutationName(entity.name)
-          : 'contaAzulWorkerSyncEvents',
-      })
+      const ownedStoreIds = await listOwnedStoreIds(context)
+      if (shouldExplainEmptyResult(ownedStoreIds, args.where ?? null)) {
+        connection.diagnostics = await diagnoseEntityQuery({
+          entity,
+          tenantId: requireTenant(context),
+          where: args.where ?? null,
+          tokenStore: getTokenStore(),
+          connectionRepository,
+          db: getDb(),
+          syncMutationName: entity.rest
+            ? syncMutationName(entity.name)
+            : 'contaAzulWorkerSyncEvents',
+        })
+      } else {
+        connection.diagnostics = []
+      }
     }
 
     return connection

@@ -22,7 +22,8 @@ INFISICAL_CREDENTIALS_FILE ?= ../infisical/.env
 INFISICAL_SECRET_KEYS_FILE ?= config/infisical-secret-keys.list
 
 .PHONY: help dev dev-down dev-logs down logs compose-config test test-unit test-e2e test-e2e-auth build generate-types print-schema sync-auth test-compose-worker local-mongo \
-	infisical-check pull-secrets upload-secrets validate-secrets bootstrap-deploy-secrets set-github-env
+	infisical-check pull-secrets upload-secrets validate-secrets bootstrap-deploy-secrets set-github-env \
+	migrate-tenant-id reconcile-connections
 
 help:
 	@echo "Conta Azul Yoga Subgraph — Local Development Commands:"
@@ -43,6 +44,8 @@ help:
 	@echo "  make test-e2e        Run containerized E2E tests (auth disabled)"
 	@echo "  make test-e2e-auth   Run Keycloak/JWT auth E2E tests"
 	@echo "  make sync-auth       Fetch DEV_AUTH_BEARER via scripts/sync-dev-auth.sh"
+	@echo "  make migrate-tenant-id  Migrate Redis + Mongo tenant IDs (SOURCE_TENANT, TARGET_TENANT, DRY_RUN)"
+	@echo "  make reconcile-connections  Report/fix Redis zset drift for ACTIVE Mongo connections (ARGS=--fix-zset)"
 	@echo "  make build           Build Docker image"
 	@echo "  make print-schema    Export assembled GraphQL SDL artifact"
 	@echo "  make generate-types  Generate OpenAPI TypeScript types"
@@ -222,3 +225,12 @@ set-github-env:
 	@chmod +x scripts/set-github-env.sh
 	@test -f config/github-env.local || (echo "❌ cp config/github-env.example → config/github-env.local and fill values" && exit 1)
 	@set -a; . ./config/github-env.local; set +a; ./scripts/set-github-env.sh development
+
+migrate-tenant-id:
+	@SOURCE_TENANT="$(SOURCE_TENANT)" TARGET_TENANT="$(TARGET_TENANT)" DRY_RUN="$(DRY_RUN)" \
+	  REDIS_URL="$(REDIS_URL)" MONGODB_URL="$(MONGODB_URL)" \
+	  npx tsx scripts/migrate-tenant-id.ts
+
+reconcile-connections:
+	@REDIS_URL="$(REDIS_URL)" MONGODB_URL="$(MONGODB_URL)" \
+	  npx tsx scripts/reconcile-connection-state.ts $(ARGS)
