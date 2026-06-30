@@ -2,6 +2,12 @@ import type { Db } from 'mongodb'
 import { MongoServerError } from 'mongodb'
 import { META_COLLECTION } from '../cache/meta.js'
 
+function indexNameFromKey(key: Record<string, number>): string {
+  return Object.entries(key)
+    .map(([field, direction]) => `${field}_${direction}`)
+    .join('_')
+}
+
 async function createIndexSafe(
   col: ReturnType<Db['collection']>,
   key: Parameters<ReturnType<Db['collection']>['createIndex']>[0],
@@ -12,6 +18,19 @@ async function createIndexSafe(
   } catch (err) {
     if (err instanceof MongoServerError && err.code === 85) {
       // Index exists with the same key but different options (e.g. legacy TTL).
+      return
+    }
+    if (err instanceof MongoServerError && err.code === 86) {
+      // Same index name, different spec (e.g. sparse added). Drop and recreate.
+      const name =
+        options?.name ??
+        indexNameFromKey(key as Record<string, number>)
+      try {
+        await col.dropIndex(name)
+      } catch {
+        // Concurrent startup or index already removed.
+      }
+      await col.createIndex(key, options)
       return
     }
     throw err
