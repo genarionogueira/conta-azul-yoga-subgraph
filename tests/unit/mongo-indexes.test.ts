@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MongoServerError } from 'mongodb'
-import { ensureCategoriesIndexes, ensureSaleItemIndexes, ensureSalesIndexes } from '../../src/lib/mongo/indexes.js'
+import {
+  ensureCategoriesIndexes,
+  ensureConnectionsIndexes,
+  ensureSaleItemIndexes,
+  ensureSalesIndexes,
+} from '../../src/lib/mongo/indexes.js'
 import type { Db } from 'mongodb'
 
 describe('ensureCategoriesIndexes', () => {
@@ -54,6 +59,35 @@ describe('ensureSalesIndexes', () => {
     expect(createIndex.mock.calls.some(
       (call) => JSON.stringify(call[0]) === JSON.stringify({ tenantId: 1, storeId: 1, id: 1 })
     )).toBe(true)
+  })
+})
+
+describe('ensureConnectionsIndexes', () => {
+  it('GivenIndexKeySpecsConflict_WhenEnsuringIndexes_ThenDropsAndRecreates', async () => {
+    const conflict = new MongoServerError('IndexKeySpecsConflict')
+    conflict.code = 86
+    let sparseAttempts = 0
+    const createIndex = vi.fn().mockImplementation(async (key, options) => {
+      if (
+        JSON.stringify(key) === JSON.stringify({ tenantId: 1, id: 1 }) &&
+        options?.sparse === true
+      ) {
+        sparseAttempts += 1
+        if (sparseAttempts === 1) {
+          throw conflict
+        }
+      }
+      return 'ok'
+    })
+    const dropIndex = vi.fn().mockResolvedValue(undefined)
+    const db = {
+      collection: vi.fn().mockReturnValue({ createIndex, dropIndex }),
+    } as unknown as Db
+
+    await expect(ensureConnectionsIndexes(db)).resolves.toBeUndefined()
+
+    expect(dropIndex).toHaveBeenCalledWith('tenantId_1_id_1')
+    expect(sparseAttempts).toBe(2)
   })
 })
 
