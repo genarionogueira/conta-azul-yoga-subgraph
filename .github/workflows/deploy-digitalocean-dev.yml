@@ -129,21 +129,16 @@ jobs:
         run: |
           set -euo pipefail
           echo "Edge smoke test $URL (Traefik/TLS; container health already verified by Kamal)"
-          body_f=$(mktemp)
-          trap 'rm -f "$body_f"' EXIT
-          curl --fail --silent --show-error \
-            --retry-delay 5 \
-            --retry-connrefused \
-            --retry-all-errors \
-            --retry-max-time 600 \
-            --connect-timeout 5 \
-            --max-time 15 \
-            -o "$body_f" \
-            "$URL"
-          out=$(cat "$body_f")
-          echo "$out" | grep -qF '"status":"ok"' || {
-            echo "::error::Response missing expected substring: \"status\":\"ok\""
-            exit 1
-          }
-          echo "HTTP verify OK"
-          printf '%.800s\n' "$out"
+          deadline=$((SECONDS + 600))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            if body=$(curl -sf --connect-timeout 5 --max-time 15 "$URL" 2>/dev/null) \
+              && printf '%s' "$body" | grep -qF '"status":"ok"'; then
+              echo "HTTP verify OK"
+              printf '%.800s\n' "$body"
+              exit 0
+            fi
+            echo "Waiting for Traefik to route to the new container..."
+            sleep 5
+          done
+          echo "::error::Edge health did not return \"status\":\"ok\" within 600s"
+          exit 1
