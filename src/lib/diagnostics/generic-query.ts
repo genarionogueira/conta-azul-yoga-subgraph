@@ -24,7 +24,7 @@ function noConnectedStoresDiagnostic(syncMutationName: string): CategoryQueryDia
   return {
     code: CategoryQueryDiagnosticCode.NO_CONNECTED_STORES,
     message: 'No Conta Azul stores are connected.',
-    hint: `Run setupConnection OAuth flow for a store, then ${syncMutationName}.`,
+    hint: 'Use the authorizationUrl flow to link a store, then sync data.',
     storeId: null,
   }
 }
@@ -36,7 +36,7 @@ function tokenMissingDiagnostic(
   return {
     code: CategoryQueryDiagnosticCode.TOKEN_MISSING,
     message: `Store "${storeId}" is registered but has no OAuth token.`,
-    hint: `Re-authorize store "${storeId}" via setupConnection, then run: mutation { ${syncMutationName}(storeId: "${storeId}") { syncedCount status errorMessage } }`,
+    hint: `Re-authorize store "${storeId}" via authorizationUrl (browser /callback flow), then sync.`,
     storeId,
   }
 }
@@ -45,7 +45,7 @@ function storeNotConnectedDiagnostic(storeId: string): CategoryQueryDiagnostic {
   return {
     code: CategoryQueryDiagnosticCode.STORE_NOT_CONNECTED,
     message: `Store "${storeId}" is not connected to Conta Azul.`,
-    hint: `Connect store "${storeId}" via authorizationUrl + setupConnection, then sync data.`,
+    hint: `Connect store "${storeId}" via authorizationUrl (browser /callback flow), then sync data.`,
     storeId,
   }
 }
@@ -57,7 +57,7 @@ function dataNotSyncedDiagnostic(
   return {
     code: CategoryQueryDiagnosticCode.DATA_NOT_SYNCED,
     message: `Store "${storeId}" has a token but no data in the local cache.`,
-    hint: `mutation { ${syncMutationName}(storeId: "${storeId}") { syncedCount status errorMessage } }`,
+    hint: `Check storeSyncProcess for "${storeId}" — sync may still be running. If idle, trigger sync via storeSyncProcess or wait for connect backfill.`,
     storeId,
   }
 }

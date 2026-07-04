@@ -104,6 +104,12 @@ export async function enqueueStoreReconcileJob(
     attempt: 0,
     enqueuedAt: new Date().toISOString(),
     incrementalDepth: normalizeIncrementalDepth(input.incrementalDepth),
+  }).catch(async (err) => {
+    await repo.failPendingJob(
+      jobId,
+      err instanceof Error ? err.message : 'workflow start failed'
+    )
+    throw err
   })
 
   return { jobId, workflowId, enqueued: true }
@@ -142,6 +148,12 @@ export async function enqueueStoreDisconnectJob(
     jobId,
     attempt: 0,
     enqueuedAt: new Date().toISOString(),
+  }).catch(async (err) => {
+    await repo.failPendingJob(
+      jobId,
+      err instanceof Error ? err.message : 'workflow start failed'
+    )
+    throw err
   })
 
   return { jobId, workflowId }

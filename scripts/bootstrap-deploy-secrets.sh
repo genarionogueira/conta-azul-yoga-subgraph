@@ -6,7 +6,14 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-ENV_FILE="${ENV_FILE:-.env.local}"
+ENV_FILE="${ENV_FILE:-}"
+if [[ -z "$ENV_FILE" ]]; then
+  if [[ "${INFISICAL_ENV:-dev}" == "dev" ]] && [[ -f .env.deploy.local ]]; then
+    ENV_FILE=".env.deploy.local"
+  else
+    ENV_FILE=".env.local"
+  fi
+fi
 OUT_FILE="${OUT_FILE:-.env.development}"
 REDIS_DB_INDEX="${REDIS_DB_INDEX:-2}"
 INFISICAL_CREDENTIALS_FILE="${INFISICAL_CREDENTIALS_FILE:-../infisical/.env}"

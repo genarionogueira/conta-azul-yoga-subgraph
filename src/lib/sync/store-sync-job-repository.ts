@@ -95,6 +95,13 @@ export class StoreSyncJobRepository {
     return this.collection().findOne({ jobId })
   }
 
+  async failPendingJob(jobId: string, reason: string): Promise<void> {
+    await this.collection().updateOne(
+      { jobId, status: 'PENDING' },
+      { $set: { status: 'FAILED', errorMessage: reason, updatedAt: new Date() } }
+    )
+  }
+
   async findActiveBackfill(
     tenantId: string,
     storeId: string
