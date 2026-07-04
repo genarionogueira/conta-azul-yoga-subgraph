@@ -388,6 +388,17 @@ interface VendasPaginatedResponse {
   itens?: VendaApiItem[]
 }
 
+const TIPO_CANONICAL_MAP: Record<string, string> = {
+  SALE: 'VENDA',
+  QUOTE: 'ORCAMENTO',
+  PROPOSAL: 'ORCAMENTO',
+}
+
+export function normalizeSaleTipo(raw?: string | null): string | null {
+  if (raw == null || raw === '') return null
+  return TIPO_CANONICAL_MAP[raw] ?? raw
+}
+
 export function normalizeVendas(data: unknown): ContaAzulSaleRecord[] {
   const paginated = data as VendasPaginatedResponse
   const rawItems = Array.isArray(data)
@@ -405,7 +416,7 @@ export function normalizeVendas(data: unknown): ContaAzulSaleRecord[] {
       numero: item.numero ?? null,
       data: item.data ?? null,
       dataAlteracao: item.data_alteracao ?? null,
-      tipo: item.tipo ?? null,
+      tipo: normalizeSaleTipo(item.tipo ?? null),
       situacaoNome: item.situacao?.nome ?? null,
       situacaoDescricao: item.situacao?.descricao ?? null,
       clienteNome: item.cliente?.nome ?? null,

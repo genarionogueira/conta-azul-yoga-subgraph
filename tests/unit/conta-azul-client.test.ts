@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createContaAzulClient,
+  normalizeSaleTipo,
   normalizeVendaItens,
   normalizeVendas,
   salesDateWindow,
@@ -113,6 +114,44 @@ describe('normalizeVendas', () => {
       ],
     })
     expect(result[0].totalFaturado).toBe(100)
+  })
+
+  it('GivenSaleTipo_WhenNormalizing_ThenMapsToVenda', () => {
+    const result = normalizeVendas({
+      itens: [{ id: 'sale-en', tipo: 'SALE' }],
+    })
+    expect(result[0].tipo).toBe('VENDA')
+  })
+
+  it('GivenOrcamentoTipo_WhenNormalizing_ThenPassesThrough', () => {
+    const result = normalizeVendas({
+      itens: [{ id: 'sale-o', tipo: 'ORCAMENTO' }],
+    })
+    expect(result[0].tipo).toBe('ORCAMENTO')
+  })
+
+  it('GivenUnknownTipo_WhenNormalizing_ThenPassesThrough', () => {
+    const result = normalizeVendas({
+      itens: [{ id: 'sale-x', tipo: 'WEIRD' }],
+    })
+    expect(result[0].tipo).toBe('WEIRD')
+  })
+
+  it('GivenMissingTipo_WhenNormalizing_ThenTipoIsNull', () => {
+    const result = normalizeVendas({
+      itens: [{ id: 'sale-null' }],
+    })
+    expect(result[0].tipo).toBeNull()
+  })
+})
+
+describe('normalizeSaleTipo', () => {
+  it('maps SALE to VENDA', () => {
+    expect(normalizeSaleTipo('SALE')).toBe('VENDA')
+  })
+
+  it('passes through VENDA', () => {
+    expect(normalizeSaleTipo('VENDA')).toBe('VENDA')
   })
 })
 
