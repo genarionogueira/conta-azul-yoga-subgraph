@@ -102,7 +102,6 @@ export async function ensureConnectionsIndexes(db: Db): Promise<void> {
     { tenantId: 1, contaAzulAccountId: 1 },
     { unique: true, partialFilterExpression: { status: 'ACTIVE' } }
   )
-  await createIndexSafe(col, { tenantId: 1, id: 1 }, { unique: true, sparse: true })
   await createIndexSafe(col, { tenantId: 1, connectedAt: -1 })
 }
 
@@ -114,4 +113,14 @@ export async function ensureStoreSyncJobIndexes(db: Db): Promise<void> {
   const col = db.collection(storeSyncJobsCollectionName())
   await createIndexSafe(col, { tenantId: 1, jobId: 1 }, { unique: true })
   await createIndexSafe(col, { tenantId: 1, storeId: 1, status: 1 })
+}
+
+function storeSyncEventsCollectionName(): string {
+  return process.env.STORE_SYNC_EVENTS_COLLECTION?.trim() || 'store_sync_events'
+}
+
+export async function ensureStoreSyncEventIndexes(db: Db): Promise<void> {
+  const col = db.collection(storeSyncEventsCollectionName())
+  await createIndexSafe(col, { tenantId: 1, storeId: 1, occurredAt: -1 })
+  await createIndexSafe(col, { tenantId: 1, eventType: 1 })
 }

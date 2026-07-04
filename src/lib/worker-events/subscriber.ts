@@ -1,10 +1,27 @@
 import type { Redis } from 'ioredis'
+import { getDb } from '../mongo/connection.js'
+import {
+  mapProgressLifecycleToStoreSyncEvent,
+  mapWorkerEventToStoreSyncEvent,
+  shouldPersistProgressLifecycle,
+} from '../sync/map-to-store-sync-event.js'
+import { getStoreSyncProgressBuffer } from '../sync/store-sync-job-buffer.js'
+import { StoreSyncEventRepository } from '../sync/store-sync-event-repository.js'
+import {
+  monthPayloadToDoc,
+  StoreSyncJobRepository,
+  type SyncPhase,
+  type SyncStatus,
+} from '../sync/store-sync-job-repository.js'
 import { WorkerSyncEventBuffer } from './buffer.js'
 import {
+  isSyncProgressStreamType,
+  parseStoreSyncProgressEvent,
   parseWorkerSyncEvent,
   WORKER_EVENT_STREAM_PREFIX,
   workerEventStreamKey,
   workerEventsEnabled,
+  type StoreSyncProgressEventPayload,
   type WorkerSyncEventRecord,
 } from './types.js'
 
@@ -22,6 +39,7 @@ export class NoopWorkerSyncEventSubscriber {
 
 export class WorkerSyncEventSubscriber {
   private readonly lastIds = new Map<string, string>()
+  private readonly progressHandlerQueues = new Map<string, Promise<void>>()
   private running = false
   private loopPromise: Promise<void> | null = null
 
@@ -136,9 +154,65 @@ export class WorkerSyncEventSubscriber {
       return null
     }
     const payload = fields[payloadIndex + 1]
+    try {
+      const data = JSON.parse(payload) as Record<string, unknown>
+      if (typeof data.type === 'string' && isSyncProgressStreamType(data.type)) {
+        const progress = parseStoreSyncProgressEvent(payload)
+        if (progress) {
+          this.enqueueProgressEvent(progress)
+        }
+        return null
+      }
+    } catch {
+      return null
+    }
     const parsed = parseWorkerSyncEvent(payload, streamId)
     if (!parsed) return null
     return { ...parsed, streamId }
+  }
+
+  private enqueueProgressEvent(event: StoreSyncProgressEventPayload): void {
+    const key = `${event.tenantId}:${event.storeId}:${event.jobId}`
+    const previous = this.progressHandlerQueues.get(key) ?? Promise.resolve()
+    const next = previous
+      .then(() => this.handleProgressEvent(event))
+      .catch((err) => {
+        console.error('[worker-events] progress handler failed:', err)
+      })
+    this.progressHandlerQueues.set(key, next)
+  }
+
+  private async persistStoreSyncEvent(
+    event: Omit<import('../sync/store-sync-event-repository.js').StoreSyncEventDoc, 'id'> & {
+      id?: string
+    }
+  ): Promise<void> {
+    try {
+      const eventRepo = new StoreSyncEventRepository(getDb)
+      await eventRepo.insert(event)
+    } catch (err) {
+      console.error('[worker-events] store sync event insert failed:', err)
+    }
+  }
+
+  private async handleProgressEvent(event: StoreSyncProgressEventPayload): Promise<void> {
+    const repo = new StoreSyncJobRepository(getDb)
+    const existing = await repo.findByJobId(event.jobId)
+    const previousStatus = existing?.status ?? null
+    if (shouldPersistProgressLifecycle(event, previousStatus)) {
+      await this.persistStoreSyncEvent(mapProgressLifecycleToStoreSyncEvent(event))
+    }
+    await repo.upsertFromProgressEvent({
+      jobId: event.jobId,
+      tenantId: event.tenantId,
+      storeId: event.storeId,
+      phase: event.phase as SyncPhase,
+      status: event.status as SyncStatus,
+      percentage: event.percentage,
+      months: event.months.map(monthPayloadToDoc),
+      errorMessage: event.errorMessage,
+    })
+    getStoreSyncProgressBuffer().append(event.tenantId, event.storeId, event)
   }
 
   private async runLoop(initialTenantIds: string[]): Promise<void> {
@@ -180,6 +254,10 @@ export class WorkerSyncEventSubscriber {
           for (const entry of entries) {
             const parsed = this.parseEntry(entry)
             if (parsed) {
+              await this.persistStoreSyncEvent({
+                ...mapWorkerEventToStoreSyncEvent(parsed, parsed.streamId),
+                id: parsed.streamId,
+              })
               this.buffer.append(tenantId, parsed)
             }
             this.lastIds.set(tenantId, entry[0])

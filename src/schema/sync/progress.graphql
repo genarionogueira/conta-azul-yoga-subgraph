@@ -3,6 +3,18 @@ enum SyncMode {
   INCREMENTAL
 }
 
+enum IncrementalDepth {
+  FAST
+  DEEP
+  FULL
+}
+
+enum SalesDepth {
+  TODAY
+  DEEP
+  WINDOW
+}
+
 enum SyncPhase {
   BACKFILL
   INCREMENTAL
@@ -14,6 +26,50 @@ enum SyncStatus {
   RUNNING
   COMPLETE
   FAILED
+}
+
+enum SyncProgressEventType {
+  SYNC_JOB_STARTED
+  SYNC_JOB_PROGRESS
+  SYNC_JOB_COMPLETED
+  SYNC_JOB_FAILED
+}
+
+type MonthSyncProgress {
+  monthKey: String!
+  label: String!
+  dataInicio: String!
+  dataFim: String!
+  sales: Float!
+  saleItems: Float!
+  saleItemsCompleted: Int!
+  saleItemsTotal: Int!
+  status: SyncStatus!
+}
+
+type StoreSyncProgressEvent {
+  jobId: ID!
+  tenantId: String!
+  storeId: String!
+  type: SyncProgressEventType!
+  phase: SyncPhase!
+  status: SyncStatus!
+  percentage: Int!
+  categories: Float
+  vendedores: Float
+  months: [MonthSyncProgress!]!
+  errorMessage: String
+  at: String!
+}
+
+type StoreLoadingStatus {
+  storeId: ID!
+  jobId: ID
+  phase: SyncPhase
+  status: SyncStatus
+  overallPercentage: Int!
+  months: [MonthSyncProgress!]!
+  updatedAt: String!
 }
 
 type ResourceProgress {
@@ -59,15 +115,23 @@ input StoreSyncProgressInput {
 extend type Query {
   storeSyncJob(jobId: ID!): StoreSyncJob
   activeStoreSyncJob(storeId: ID!): StoreSyncJob
+    @deprecated(reason: "Use storeSyncProcess / storeSyncProcesses. Will be removed after web-dash migration.")
+  loadingStatus: [StoreLoadingStatus!]!
+    @deprecated(reason: "Use storeSyncProcess / storeSyncProcesses. Will be removed after web-dash migration.")
   contaAzulSalesWatermark(tenantId: String!, storeId: String!): String
   contaAzulActiveBackfill(tenantId: String!, storeId: String!): Boolean!
+  backfillSalesWindows(tenantId: String!, storeId: String!): [SalesWindowGQL!]!
+  contaAzulStoreSyncProcess(tenantId: String!, storeId: String!): StoreSyncProcess!
 }
 
 extend type Mutation {
+  """Deprecated: prefer Redis stream sync.progress.* events during rollout."""
   reportStoreSyncProgress(input: StoreSyncProgressInput!): StoreSyncJob!
 }
 
 extend type Subscription {
   storeSyncProgress(jobId: ID!): StoreSyncJob!
-  storeSyncProgressByStore(storeId: ID!): StoreSyncJob!
+    @deprecated(reason: "Use storeSyncProcess / storeSyncProcesses. Will be removed after web-dash migration.")
+  storeSyncProgressByStore(storeId: ID!): StoreSyncProgressEvent!
+    @deprecated(reason: "Use storeSyncProcess / storeSyncProcesses. Will be removed after web-dash migration.")
 }

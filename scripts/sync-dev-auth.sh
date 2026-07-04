@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Write DEV_AUTH_BEARER to .env.local: Keycloak client_credentials or HS256 fallback.
+# Write DEV_AUTH_BEARER to .env.local: Zitadel M2M or HS256 fallback.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -39,45 +39,32 @@ write_bearer() {
   set_env_var "DEV_AUTH_BEARER" "$token"
 }
 
-if [[ "${KEYCLOAK_ENABLED:-false}" == "true" ]]; then
-  : "${KEYCLOAK_REALM:=avcd}"
-  : "${KEYCLOAK_CLIENT_ID:=avcd-conta-azul-api}"
-  if [[ -z "${KEYCLOAK_URL:-}" ]]; then
-    KEYCLOAK_URL="http://localhost:8080"
-    set_env_var "KEYCLOAK_URL" "$KEYCLOAK_URL"
+zitadel_issuer="${ZITADEL_ISSUER:-${ZITADEL_URL:-}}"
+if [[ -n "$zitadel_issuer" && -n "${ZITADEL_CLIENT_SECRET:-}" ]]; then
+  : "${ZITADEL_CLIENT_ID:=avcd-conta-azul-api}"
+  TOKEN_URL="${zitadel_issuer%/}/oauth/v2/token"
+  scope="openid"
+  if [[ -n "${ZITADEL_PROJECT_ID:-}" ]]; then
+    scope="openid urn:zitadel:iam:org:project:id:${ZITADEL_PROJECT_ID}:aud"
   fi
-  if [[ -z "${KEYCLOAK_CLIENT_SECRET:-}" ]]; then
-    if [[ "${KEYCLOAK_URL}" == *"localhost"* || "${KEYCLOAK_URL}" == *"127.0.0.1"* || "${KEYCLOAK_URL}" == *"host.docker.internal"* ]]; then
-      KEYCLOAK_CLIENT_SECRET="local-conta-azul-api-client-secret"
-      set_env_var "KEYCLOAK_CLIENT_SECRET" "$KEYCLOAK_CLIENT_SECRET"
-      echo "Using local Keycloak client secret (see keycloak/config/avcd-realm.json)"
-    else
-      echo "Error: Keycloak auth enabled but KEYCLOAK_CLIENT_SECRET is missing in .env.local" >&2
-      exit 1
-    fi
-  fi
-  TOKEN_BASE="${KEYCLOAK_URL}"
-  if [[ "$TOKEN_BASE" == *"host.docker.internal"* ]]; then
-    TOKEN_BASE="http://localhost:8080"
-  fi
-  TOKEN_URL="${TOKEN_BASE%/}/realms/${KEYCLOAK_REALM}/protocol/openid-connect/token"
-  echo "Fetching Keycloak access token from ${TOKEN_URL} ..."
+  echo "Fetching Zitadel access token from ${TOKEN_URL} ..."
   HTTP_CODE="$(curl -sS -o /tmp/conta-azul-yoga-sync-auth-token.json -w "%{http_code}" -X POST "$TOKEN_URL" \
     -H "Content-Type: application/x-www-form-urlencoded" \
-    -d "grant_type=client_credentials" \
-    -d "client_id=${KEYCLOAK_CLIENT_ID}" \
-    -d "client_secret=${KEYCLOAK_CLIENT_SECRET}")"
+    --data-urlencode "grant_type=client_credentials" \
+    --data-urlencode "client_id=${ZITADEL_CLIENT_ID}" \
+    --data-urlencode "client_secret=${ZITADEL_CLIENT_SECRET}" \
+    --data-urlencode "scope=${scope}")"
   if [[ "$HTTP_CODE" == "200" ]]; then
     TOKEN="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])' </tmp/conta-azul-yoga-sync-auth-token.json)"
     write_bearer "$TOKEN"
-    echo "Updated .env.local with DEV_AUTH_BEARER (Keycloak)"
+    echo "Updated .env.local with DEV_AUTH_BEARER (Zitadel)"
     echo ""
     echo "--- TOKEN ---"
     echo "$TOKEN"
     echo "---"
     exit 0
   fi
-  echo "Warning: Keycloak token request failed (HTTP ${HTTP_CODE}). Falling back to HS256 JWT." >&2
+  echo "Warning: Zitadel token request failed (HTTP ${HTTP_CODE}). Falling back to HS256 JWT." >&2
 fi
 
 if [[ "${JWT_REQUIRED:-true}" != "true" && -z "${JWT_SECRET:-}" ]]; then

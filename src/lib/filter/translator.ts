@@ -1,4 +1,6 @@
+import { GraphQLError } from 'graphql'
 import type { BoolExp } from './types.js'
+import { assertIsoDate } from '../scalars/date.js'
 
 export type MongoFilter = Record<string, unknown>
 
@@ -19,6 +21,39 @@ const OPERATOR_MAP: Record<string, string> = {
 function likeToRegex(pattern: string): string {
   const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&')
   return escaped.replace(/%/g, '.*')
+}
+
+function validateDateComparison(field: string, ops: Record<string, unknown>): void {
+  if (field !== 'data') {
+    return
+  }
+
+  for (const [key, value] of Object.entries(ops)) {
+    if (value === null || value === undefined || key === '_is_null') {
+      continue
+    }
+
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        try {
+          assertIsoDate(item, 'Invalid date filter value')
+        } catch (error) {
+          throw new GraphQLError(
+            error instanceof Error ? error.message : 'Invalid date filter value'
+          )
+        }
+      }
+      continue
+    }
+
+    try {
+      assertIsoDate(value, 'Invalid date filter value')
+    } catch (error) {
+      throw new GraphQLError(
+        error instanceof Error ? error.message : 'Invalid date filter value'
+      )
+    }
+  }
 }
 
 function translateOps(ops: Record<string, unknown>): MongoFilter {
@@ -87,6 +122,7 @@ function translateExpr(expr: BoolExp): MongoFilter {
     }
 
     if (typeof value === 'object' && !Array.isArray(value)) {
+      validateDateComparison(key, value as Record<string, unknown>)
       const mongoOps = translateOps(value as Record<string, unknown>)
       // Hasura-style: empty comparison exp (e.g. storeId: {}) means no constraint on that field.
       if (Object.keys(mongoOps).length > 0) {

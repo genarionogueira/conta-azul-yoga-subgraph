@@ -341,27 +341,27 @@ describe('auth resolvers', () => {
   it('GivenValidArgs_WhenUpdateConnection_ThenDelegatesToService', async () => {
     mockUpdateConnection.mockResolvedValue({
       success: true,
-      id: 'store-1',
+      connectionId: 'conn-1',
       name: 'Renamed Store',
       error: null,
     })
 
     const result = await updateConnection(
       {},
-      { id: 'store-1', name: 'Renamed Store' },
+      { connectionId: 'conn-1', name: 'Renamed Store' },
       context,
       {} as never
     )
 
     expect(result).toEqual({
       success: true,
-      id: 'store-1',
+      connectionId: 'conn-1',
       name: 'Renamed Store',
       error: null,
     })
     expect(mockUpdateConnection).toHaveBeenCalledWith(
       TEST_TENANT_ID,
-      'store-1',
+      'conn-1',
       'Renamed Store'
     )
   })
@@ -369,20 +369,20 @@ describe('auth resolvers', () => {
   it('GivenServiceFailure_WhenUpdateConnection_ThenReturnsErrorPayload', async () => {
     mockUpdateConnection.mockResolvedValue({
       success: false,
-      id: 'store-1',
+      connectionId: 'conn-1',
       name: null,
-      error: 'Store store-1 is not connected',
+      error: 'Connection is not active',
     })
 
     const result = await updateConnection(
       {},
-      { id: 'store-1', name: 'Renamed Store' },
+      { connectionId: 'conn-1', name: 'Renamed Store' },
       context,
       {} as never
     )
 
     expect(result.success).toBe(false)
     expect(result.name).toBeNull()
-    expect(result.error).toContain('not connected')
+    expect(result.error?.toLowerCase()).toMatch(/not active|disconnected/)
   })
 })

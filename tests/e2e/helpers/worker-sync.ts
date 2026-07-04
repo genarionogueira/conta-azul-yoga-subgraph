@@ -153,7 +153,7 @@ export async function waitForStoreSyncJobComplete(
       if (jobDoc?.status === 'COMPLETE') {
         return
       }
-      // The worker executor auto-drains the job stream; no reconcile-once nudge
+      // The Temporal worker runs the reconcile workflow; no reconcile-once nudge
       // needed. Nudging here would enqueue all-store reconciles and starve the
       // targeted job.
       await new Promise((resolve) => setTimeout(resolve, 500))

@@ -11,7 +11,8 @@ function saleFieldsMatch(existing: Record<string, unknown>, item: SaleItem): boo
     existing.situacaoDescricao === item.situacaoDescricao &&
     existing.clienteNome === item.clienteNome &&
     existing.clienteId === item.clienteId &&
-    existing.origem === item.origem
+    existing.origem === item.origem &&
+    existing.totalFaturado === item.totalFaturado
   )
 }
 
@@ -21,7 +22,8 @@ export async function reconcileSalesToMongo(
   tenantId: string,
   storeId: string,
   items: SaleItem[],
-  connectionId?: string
+  connectionId?: string,
+  opts?: { isFullView?: boolean }
 ): Promise<{ synced: number; deleted: number }> {
   const col = db.collection(collectionName)
 
@@ -73,11 +75,16 @@ export async function reconcileSalesToMongo(
           clienteNome: item.clienteNome ?? null,
           clienteId: item.clienteId ?? null,
           origem: item.origem ?? null,
+          totalFaturado: item.totalFaturado ?? null,
           _syncedAt: now,
         },
       }
     )
     updated += 1
+  }
+
+  if (!opts?.isFullView) {
+    return { synced: inserted + updated, deleted: 0 }
   }
 
   const staleIds = [...existingById.keys()].filter((id) => !apiIds.has(id))

@@ -1,7 +1,6 @@
 # Development overrides (Kamal merge destination: development)
 env:
   clear:
-    KEYCLOAK_ENABLED: "false"
     ZITADEL_ISSUER: https://zitadel.avcd.ai
     ZITADEL_PROJECT_ID: __ZITADEL_PROJECT_ID__
     JWT_REQUIRED: "true"

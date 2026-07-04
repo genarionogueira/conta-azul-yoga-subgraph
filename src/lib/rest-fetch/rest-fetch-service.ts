@@ -1,6 +1,6 @@
 import type { Redis } from 'ioredis'
 import { createLimitedContaAzulClient } from '../conta-azul-api/client-factory.js'
-import { ContaAzulRateLimitError } from '../conta-azul-api/errors.js'
+import { isRateLimitError } from '../conta-azul-api/errors.js'
 import { salesDateWindow } from '../conta-azul-client.js'
 import { TenantTokenStore } from '../credentials/tenant-token-store.js'
 
@@ -45,7 +45,7 @@ export class RestFetchService {
         items,
       }
     } catch (err) {
-      if (err instanceof ContaAzulRateLimitError) {
+      if (isRateLimitError(err)) {
         throw err
       }
       throw err

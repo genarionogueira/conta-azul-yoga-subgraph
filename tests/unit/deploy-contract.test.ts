@@ -14,7 +14,7 @@ const read = (rel: string) => {
 describe('deploy contract', () => {
   it('GivenDeployDevelopmentYml_WhenParsed_ThenZitadelOnlyAuthConfigured', () => {
     const text = read('config/deploy.development.yml')
-    expect(text).toContain('KEYCLOAK_ENABLED: "false"')
+    expect(text).not.toMatch(/KEYCLOAK/i)
     expect(text).toContain('ZITADEL_ISSUER: https://zitadel.avcd.ai')
     expect(text).toContain('ZITADEL_PROJECT_ID: __ZITADEL_PROJECT_ID__')
     expect(text).toContain('JWT_REQUIRED: "true"')

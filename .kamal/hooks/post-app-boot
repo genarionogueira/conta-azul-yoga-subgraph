@@ -34,10 +34,28 @@ fi
 
 if docker inspect "$CONTAINER" --format '{{range .NetworkSettings.Networks.avcd_edge.Aliases}}{{println .}}{{end}}' 2>/dev/null | grep -qx "$ALIAS"; then
   echo "✓ $ALIAS already registered on avcd_edge"
-  exit 0
+else
+  docker network disconnect avcd_edge "$CONTAINER" 2>/dev/null || true
+  docker network connect --alias "$ALIAS" avcd_edge "$CONTAINER"
+  echo "✓ Connected $CONTAINER to avcd_edge as $ALIAS"
 fi
 
-docker network disconnect avcd_edge "$CONTAINER" 2>/dev/null || true
-docker network connect --alias "$ALIAS" avcd_edge "$CONTAINER"
-echo "✓ Connected $CONTAINER to avcd_edge as $ALIAS"
+# Drop exited yoga containers so Traefik's docker provider does not keep stale routers.
+docker container prune -f \
+  --filter "label=service=avcd-conta-azul-yoga-subgraph" \
+  --filter "until=1h" 2>/dev/null || true
+
+RULE=$(docker inspect "$CONTAINER" --format '{{index .Config.Labels "traefik.http.routers.avcd-conta-azul-yoga.rule"}}' 2>/dev/null || true)
+PUBLIC_HOST=$(printf '%s' "$RULE" | sed -n 's/.*Host(`\([^`]*\)`).*/\1/p')
+if [ -n "$PUBLIC_HOST" ]; then
+  HEALTH_URL="https://${PUBLIC_HOST}/conta-azul-yoga-subgraph/health"
+  if ! curl -sf --connect-timeout 3 --max-time 8 "$HEALTH_URL" 2>/dev/null | grep -qF '"status":"ok"'; then
+    TRAEFIK=$(docker ps -q --filter 'name=avcd-traefik-web' | head -1)
+    if [ -n "$TRAEFIK" ]; then
+      echo "Edge health not OK at $HEALTH_URL — restarting Traefik to refresh docker provider"
+      docker restart "$TRAEFIK" >/dev/null
+      sleep 8
+    fi
+  fi
+fi
 REMOTE

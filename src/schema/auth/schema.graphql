@@ -10,7 +10,8 @@ extend type Mutation {
   setupConnection(storeId: ID!, code: String!, state: String!, name: String): SetupResult!
   completeOAuthCallback(code: String!, state: String!, name: String): SetupResult!
   disconnectStore(storeId: ID!): DisconnectResult!
-  updateConnection(id: ID!, name: String!): UpdateConnectionResult!
+  removeDisconnectedConnection(storeId: ID!): DisconnectResult!
+  updateConnection(connectionId: ID!, name: String!): UpdateConnectionResult!
   updateStoreId(connectionId: ID!, storeId: ID!): UpdateStoreIdResult!
 }
 
@@ -57,7 +58,6 @@ enum ContaAzulConnectionStatus {
 type ContaAzulConnection {
   connectionId: ID!
   storeId: ID!
-  id: ID!
   name: String!
   status: ContaAzulConnectionStatus!
   isConnected: Boolean!
@@ -74,7 +74,7 @@ type DisconnectResult {
 
 type UpdateConnectionResult {
   success: Boolean!
-  id: ID!
+  connectionId: ID!
   name: String
   error: String
 }
@@ -84,4 +84,8 @@ type UpdateStoreIdResult {
   connectionId: ID!
   storeId: ID
   error: String
+}
+
+extend type Subscription {
+  contaAzulConnectionsUpdated: ContaAzulConnection!
 }

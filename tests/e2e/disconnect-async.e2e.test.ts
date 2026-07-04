@@ -79,7 +79,7 @@ describe('E2E: Async store disconnect with worker progress (soft)', () => {
     expect(job.phase).toBe('DISCONNECT')
 
     const connectionsRes = await gqlRaw(
-      `{ connections { connectionId storeId id status isConnected } }`
+      `{ connections { connectionId storeId status isConnected } }`
     )
     expect(connectionsRes.errors).toBeUndefined()
     const connections = (
@@ -93,7 +93,7 @@ describe('E2E: Async store disconnect with worker progress (soft)', () => {
         }>
       }
     ).connections
-    const row = connections.find((c) => c.storeId === STORE_ID || c.id === STORE_ID)
+    const row = connections.find((c) => c.storeId === STORE_ID)
     expect(row).toBeTruthy()
     expect(row?.status).toBe('DISCONNECTED')
     expect(row?.isConnected).toBe(false)

@@ -1,8 +1,7 @@
-import { GraphQLError } from 'graphql'
 import type { AppContext } from '../../../../context.js'
 import { requireWorkerAuth } from '../../../../lib/auth/worker-auth.js'
 import { categorySyncService } from '../../../../lib/category-sync/index.js'
-import { ContaAzulRateLimitError } from '../../../../lib/conta-azul-api/errors.js'
+import { mapRateLimitError } from '../../../../lib/conta-azul-api/map-rate-limit-error.js'
 import { createRedisClient } from '../../../../lib/redis/create-redis-client.js'
 import { enqueueStoreReconcileJob, isStoreDisconnectInProgress } from '../../../../lib/sync/store-sync-job-service.js'
 import { saleSyncService } from '../../../../lib/sale-sync/index.js'
@@ -20,18 +19,6 @@ function tenantDiscoveryMode(): string {
 
 function defaultDevTenantId(): string {
   return process.env.DEFAULT_DEV_TENANT_ID?.trim() || 'dev-tenant'
-}
-
-function mapRateLimitError(err: unknown): never {
-  if (err instanceof ContaAzulRateLimitError) {
-    throw new GraphQLError('RATE_LIMITED', {
-      extensions: {
-        code: 'RATE_LIMITED',
-        retryAfterMs: err.retryAfterMs,
-      },
-    })
-  }
-  throw err
 }
 
 export async function syncConnectedStores(
@@ -87,7 +74,14 @@ export async function syncCategories(
 
 export async function syncSales(
   _parent: unknown,
-  args: { tenantId: string; storeId: string; trigger?: string | null },
+  args: {
+    tenantId: string
+    storeId: string
+    trigger?: string | null
+    salesDepth?: 'TODAY' | 'DEEP' | 'WINDOW' | null
+    dataInicio?: string | null
+    dataFim?: string | null
+  },
   context: AppContext
 ) {
   requireWorkerAuth(context)
@@ -95,7 +89,12 @@ export async function syncSales(
     const result = await saleSyncService.syncSales(
       args.tenantId,
       args.storeId,
-      args.trigger ?? 'worker'
+      args.trigger ?? 'worker',
+      {
+        salesDepth: args.salesDepth ?? 'DEEP',
+        dataInicio: args.dataInicio,
+        dataFim: args.dataFim,
+      }
     )
     return {
       storeId: result.storeId,
@@ -146,15 +145,17 @@ export async function enqueueReconcileStore(
     storeId: string
     trigger?: string | null
     mode?: 'BACKFILL' | 'INCREMENTAL' | null
+    incrementalDepth?: 'FAST' | 'DEEP' | 'FULL' | null
   },
   context: AppContext
 ) {
   requireWorkerAuth(context)
-  const { jobId } = await enqueueStoreReconcileJob(sharedRedis, {
+  const result = await enqueueStoreReconcileJob(sharedRedis, {
     tenantId: args.tenantId,
     storeId: args.storeId,
     trigger: args.trigger ?? 'manual',
     mode: args.mode ?? 'INCREMENTAL',
+    incrementalDepth: args.incrementalDepth,
   })
-  return { enqueued: true, jobId }
+  return { enqueued: result.enqueued, jobId: result.jobId }
 }

@@ -19,6 +19,7 @@ const SALE_COUNT = 50
 const MAX_ELAPSED_MS = 180_000
 const MIN_CALLS_PER_SEC = 2
 const MAX_CONCURRENT_BURST = 30
+const CONFIGURED_RPS = Number.parseInt(process.env.CONTA_AZUL_RPS ?? '9', 10)
 
 function getMongoUrl(): string {
   const url = process.env.E2E_MONGO_URL
@@ -149,6 +150,15 @@ describe('E2E: Parallel backfill - saturates RPS without rate-limit storm', () =
 
       const maxConcurrent = maxConcurrentInSlidingWindow(itemTimestamps, 1000)
       expect(maxConcurrent).toBeLessThanOrEqual(MAX_CONCURRENT_BURST)
+      expect(maxConcurrent).toBeLessThanOrEqual(CONFIGURED_RPS + 1)
+
+      const http429Count = requests.filter(
+        (entry) =>
+          (entry.request?.loggedDate ?? 0) >= startedAt &&
+          entry.response?.status === 429
+      ).length
+      expect(http429Count).toBe(0)
+      expect(jobDoc?.errorMessage ?? '').not.toMatch(/rate limit exceeded/i)
     } finally {
       await client.close()
       await removePriorityStubs()

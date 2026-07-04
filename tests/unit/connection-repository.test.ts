@@ -94,4 +94,48 @@ describe('ConnectionRepository', () => {
     expect(collection.find).toHaveBeenCalledWith({ tenantId: 'tenant-1' })
     expect(collection.sort).toHaveBeenCalledWith({ connectedAt: -1 })
   })
+
+  it('GivenActiveConnection_WhenUpsertActiveNameByConnectionId_ThenUpdatesName', async () => {
+    const existingDoc = {
+      tenantId: 'tenant-1',
+      connectionId: 'conn-1',
+      storeId: 'store-1',
+      contaAzulAccountId: '12345678000190',
+      name: 'Old Name',
+      status: 'ACTIVE' as const,
+      connectedAt: new Date('2026-06-27T19:00:00.000Z'),
+      disconnectedAt: null,
+      updatedAt: new Date('2026-06-27T19:00:00.000Z'),
+    }
+    collection.findOne
+      .mockResolvedValueOnce(existingDoc)
+      .mockResolvedValueOnce({ ...existingDoc, name: 'Loja Matriz' })
+
+    const updated = await repository.upsertActiveNameByConnectionId(
+      'tenant-1',
+      'conn-1',
+      'Loja Matriz'
+    )
+
+    expect(collection.updateOne).toHaveBeenCalledWith(
+      { tenantId: 'tenant-1', connectionId: 'conn-1' },
+      expect.objectContaining({
+        $set: expect.objectContaining({ name: 'Loja Matriz' }),
+      })
+    )
+    expect(updated?.name).toBe('Loja Matriz')
+  })
+
+  it('GivenMissingConnection_WhenUpsertActiveNameByConnectionId_ThenReturnsNull', async () => {
+    collection.findOne.mockResolvedValue(null)
+
+    const updated = await repository.upsertActiveNameByConnectionId(
+      'tenant-1',
+      'missing-conn',
+      'Ignored'
+    )
+
+    expect(updated).toBeNull()
+    expect(collection.updateOne).not.toHaveBeenCalled()
+  })
 })

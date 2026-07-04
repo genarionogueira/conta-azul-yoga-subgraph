@@ -2,8 +2,8 @@ import type { Redis } from 'ioredis'
 import type { Db } from 'mongodb'
 import type { ConnectionRepository } from '../connections/connection-repository.js'
 import { createLimitedContaAzulClient } from '../conta-azul-api/client-factory.js'
-import { ContaAzulRateLimitError } from '../conta-azul-api/errors.js'
-import { salesDateWindow } from '../conta-azul-client.js'
+import { isRateLimitError } from '../conta-azul-api/errors.js'
+import { salesDateWindow, todaySalesDateWindow } from '../conta-azul-client.js'
 import {
   getSalesWatermark,
   maxDataAlteracao,
@@ -28,6 +28,11 @@ import {
   listConnectedStoreIdsForTenant,
   listTenantIds,
 } from '../category-sync/tenant-discovery.js'
+import {
+  invalidateBackfillStartCache,
+  readCachedBackfillStartDate,
+} from '../sync/backfill-discovery.js'
+import { monthStart } from '../sync/backfill-windows.js'
 import { reconcileSalesToMongo } from './reconcile-mongo.js'
 import type {
   ReconcileAllResult,
@@ -35,6 +40,18 @@ import type {
   StorePollResult,
   SyncResult,
 } from './types.js'
+
+function saleMonthStart(data: string | null | undefined): Date | null {
+  if (!data) return null
+  const match = /^(\d{4})-(\d{2})/.exec(data)
+  if (!match) return null
+  const year = Number(match[1])
+  const month = Number(match[2]) - 1
+  if (Number.isNaN(year) || Number.isNaN(month) || month < 0 || month > 11) {
+    return null
+  }
+  return monthStart(new Date(Date.UTC(year, month, 1)))
+}
 
 function salesCollectionName(): string {
   return process.env.SALES_COLLECTION?.trim() || 'sales'
@@ -59,6 +76,7 @@ function normalizeSale(item: {
   clienteNome?: string | null
   clienteId?: string | null
   origem?: string | null
+  totalFaturado?: number | null
 }): SaleItem | null {
   if (!item.id) return null
   return {
@@ -72,8 +90,11 @@ function normalizeSale(item: {
     clienteNome: item.clienteNome ?? null,
     clienteId: item.clienteId ?? null,
     origem: item.origem ?? null,
+    totalFaturado: item.totalFaturado ?? null,
   }
 }
+
+export type SalesDepth = 'TODAY' | 'DEEP' | 'WINDOW'
 
 export class SaleSyncService {
   private readonly eventPublisher: SyncEventPublisher
@@ -96,9 +117,15 @@ export class SaleSyncService {
   async syncSales(
     tenantId: string,
     storeId: string,
-    trigger?: string | null
+    trigger?: string | null,
+    options?: {
+      salesDepth?: SalesDepth
+      dataInicio?: string | null
+      dataFim?: string | null
+    }
   ): Promise<SyncSalesResult> {
     const startedAt = performance.now()
+    const salesDepth = options?.salesDepth ?? 'DEEP'
 
     try {
       const token = await this.tokenStore.ensureFreshToken(tenantId, storeId)
@@ -108,12 +135,32 @@ export class SaleSyncService {
         tenantId,
         storeId
       )
-      const window = salesDateWindow()
+
+      let dataInicio: string
+      let dataFim: string
+      if (salesDepth === 'WINDOW') {
+        if (!options?.dataInicio || !options?.dataFim) {
+          throw new Error('WINDOW salesDepth requires dataInicio and dataFim')
+        }
+        dataInicio = options.dataInicio
+        dataFim = options.dataFim
+      } else if (salesDepth === 'TODAY') {
+        const window = todaySalesDateWindow()
+        dataInicio = window.data_inicio
+        dataFim = window.data_fim
+      } else {
+        const window = salesDateWindow()
+        dataInicio = window.data_inicio
+        dataFim = window.data_fim
+      }
+
       const watermark = await getSalesWatermark(this.redis, tenantId, storeId)
-      const dataInicio = shrinkWindowStart(watermark, window.data_inicio)
+      if (salesDepth !== 'WINDOW') {
+        dataInicio = shrinkWindowStart(watermark, dataInicio)
+      }
       const rawSales = await client.listVendas({
         dataInicio,
-        dataFim: window.data_fim,
+        dataFim,
       })
       const items = rawSales
         .map(normalizeSale)
@@ -138,6 +185,21 @@ export class SaleSyncService {
               ?.connectionId
           : undefined
       )
+
+      const cachedBackfillStart = await readCachedBackfillStartDate(
+        this.redis,
+        tenantId,
+        storeId
+      )
+      if (cachedBackfillStart) {
+        const hasOlderSyncedSale = items.some((item) => {
+          const saleMonth = saleMonthStart(item.data)
+          return saleMonth !== null && saleMonth < cachedBackfillStart
+        })
+        if (hasOlderSyncedSale) {
+          await invalidateBackfillStartCache(this.redis, tenantId, storeId)
+        }
+      }
 
       const changedSaleIds = changedBefore
       const nextWatermark = maxDataAlteracao(items.map((item) => item.dataAlteracao))
@@ -174,7 +236,7 @@ export class SaleSyncService {
           changedSaleIds: [],
         }
       }
-      if (err instanceof ContaAzulRateLimitError) {
+      if (isRateLimitError(err)) {
         throw err
       }
 

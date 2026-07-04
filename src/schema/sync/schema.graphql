@@ -23,15 +23,6 @@ type ReconcileAllResult {
   storeResults: [ReconcileAllStoreResult!]!
 }
 
-type DisconnectStoreDataResult {
-  storeId: String!
-  deleted: Int!
-}
-
-type DeletePhaseResult {
-  deleted: Int!
-}
-
 type CleanupStoreDisconnectMetadataResult {
   ok: Boolean!
 }
@@ -73,6 +64,35 @@ type EnqueueResult {
   jobId: String!
 }
 
+input RecoverMissingSaleItemsInput {
+  storeId: String!
+  tenantId: String
+  monthKey: String
+}
+
+type RecoverMissingSaleItemsPayload {
+  startedWorkflowId: String!
+  missingSaleIdsCount: Int!
+}
+
+input RecoverFailedMonthsInput {
+  storeId: String!
+  tenantId: String!
+  jobId: String!
+}
+
+type RecoverFailedMonthsPayload {
+  startedWorkflowId: String!
+  failedMonthsCount: Int!
+}
+
+type SalesWindowGQL {
+  dataInicio: String!
+  dataFim: String!
+  chunkIndex: Int!
+  chunkTotal: Int!
+}
+
 extend type Query {
   syncConnectedStores: [ConnectedStoreForSync!]!
 }
@@ -80,11 +100,6 @@ extend type Query {
 extend type Mutation {
   reconcileStore(storeId: String!, tenantId: String!, trigger: String): ReconcileStoreResult!
   reconcileAll(trigger: String! = "scheduled"): ReconcileAllResult!
-  disconnectStoreData(storeId: String!, tenantId: String!): DisconnectStoreDataResult!
-  deleteStoreSaleItemsPhase(tenantId: String!, storeId: String!): DeletePhaseResult!
-  deleteStoreSalesPhase(tenantId: String!, storeId: String!): DeletePhaseResult!
-  deleteStoreCategoriesPhase(tenantId: String!, storeId: String!): DeletePhaseResult!
-  deleteStoreVendedoresPhase(tenantId: String!, storeId: String!): DeletePhaseResult!
   cleanupStoreDisconnectMetadata(
     tenantId: String!
     storeId: String!
@@ -92,7 +107,14 @@ extend type Mutation {
   ): CleanupStoreDisconnectMetadataResult!
   finalizeStoreDisconnect(tenantId: String!, storeId: String!, connectionId: String): FinalizeStoreDisconnectResult!
   syncCategories(tenantId: String!, storeId: String!, trigger: String): SyncResultGQL!
-  syncSales(tenantId: String!, storeId: String!, trigger: String): SyncSalesResultGQL!
+  syncSales(
+    tenantId: String!
+    storeId: String!
+    trigger: String
+    salesDepth: SalesDepth
+    dataInicio: String
+    dataFim: String
+  ): SyncSalesResultGQL!
   syncSaleItems(
     tenantId: String!
     storeId: String!
@@ -104,5 +126,8 @@ extend type Mutation {
     storeId: String!
     trigger: String
     mode: SyncMode
+    incrementalDepth: IncrementalDepth
   ): EnqueueResult!
+  recoverMissingSaleItems(input: RecoverMissingSaleItemsInput!): RecoverMissingSaleItemsPayload!
+  recoverFailedMonths(input: RecoverFailedMonthsInput!): RecoverFailedMonthsPayload!
 }

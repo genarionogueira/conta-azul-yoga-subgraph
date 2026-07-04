@@ -46,13 +46,11 @@ describe('loadAuthSettings', () => {
     process.env.JWT_REQUIRED = 'true'
     process.env.ZITADEL_ISSUER = 'https://zitadel.avcd.ai'
     process.env.ZITADEL_PROJECT_ID = '  test-project-id  '
-    process.env.KEYCLOAK_ENABLED = 'false'
 
     const settings = loadAuthSettings()
     expect(settings.jwtRequired).toBe(true)
     expect(settings.zitadelIssuer).toBe('https://zitadel.avcd.ai')
     expect(settings.zitadelProjectId).toBe('test-project-id')
-    expect(settings.keycloakEnabled).toBe(false)
   })
 
   it('GivenTrailingSlashIssuer_WhenLoading_ThenStripsSlash', () => {

@@ -42,7 +42,7 @@ function createConnectionDoc(overrides: Record<string, unknown> = {}) {
 }
 
 const mockEnqueueStoreReconcileJob = vi.hoisted(() =>
-  vi.fn().mockResolvedValue({ jobId: 'job-test', streamId: '1-0' })
+  vi.fn().mockResolvedValue({ jobId: 'job-test', workflowId: '1-0' })
 )
 
 vi.mock('../../src/lib/redis/create-redis-client.js', () => ({
@@ -111,7 +111,7 @@ describe('ConnectionService compensation', () => {
       connectionRepository,
     })
     vi.stubGlobal('fetch', vi.fn())
-    mockEnqueueStoreReconcileJob.mockResolvedValue({ jobId: 'job-test', streamId: '1-0' })
+    mockEnqueueStoreReconcileJob.mockResolvedValue({ jobId: 'job-test', workflowId: '1-0' })
   })
 
   afterEach(() => {

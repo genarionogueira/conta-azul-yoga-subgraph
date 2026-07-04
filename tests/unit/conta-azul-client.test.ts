@@ -5,8 +5,9 @@ import {
   normalizeVendas,
   salesDateWindow,
   salesSyncDays,
+  todaySalesDateWindow,
 } from '../../src/lib/conta-azul-client.js'
-import { ContaAzulRateLimitError } from '../../src/lib/conta-azul-api/errors.js'
+import { HttpRateLimitError } from '../../src/lib/conta-azul-api/errors.js'
 
 const mockGet = vi.fn()
 
@@ -43,6 +44,15 @@ describe('salesDateWindow', () => {
   })
 })
 
+describe('todaySalesDateWindow', () => {
+  it('uses UTC today for both bounds', () => {
+    const now = new Date('2026-07-02T15:30:00.000Z')
+    const window = todaySalesDateWindow(now)
+    expect(window.data_inicio).toBe('2026-07-02')
+    expect(window.data_fim).toBe('2026-07-02')
+  })
+})
+
 describe('normalizeVendas', () => {
   it('GivenPaginatedShape_WhenNormalizing_ThenFlattensNestedFields', () => {
     const result = normalizeVendas({
@@ -72,8 +82,37 @@ describe('normalizeVendas', () => {
         clienteNome: 'Cliente',
         clienteId: 'c-1',
         origem: 'API',
+        totalFaturado: null,
       },
     ])
+  })
+
+  it('GivenVendaWithTotal_WhenNormalizing_ThenHasTotalFaturadoFromTotal', () => {
+    const result = normalizeVendas({
+      itens: [{ id: 'sale-a', total: 150.5 }],
+    })
+    expect(result[0].totalFaturado).toBe(150.5)
+    expect(result[0]).not.toHaveProperty('valorTotal')
+  })
+
+  it('GivenVendaWithoutTotal_WhenNormalizing_ThenTotalFaturadoIsNull', () => {
+    const result = normalizeVendas({
+      itens: [{ id: 'sale-a' }],
+    })
+    expect(result[0].totalFaturado).toBeNull()
+  })
+
+  it('GivenVendaWithTotal100AndLinesSum80_WhenNormalizing_ThenTotalFaturadoIs100Not80', () => {
+    const result = normalizeVendas({
+      itens: [
+        {
+          id: 'sale-a',
+          total: 100,
+          itens: [{ quantidade: 2, valor: 40 }],
+        },
+      ],
+    })
+    expect(result[0].totalFaturado).toBe(100)
   })
 })
 
@@ -154,7 +193,7 @@ describe('createContaAzulClient', () => {
 
     const client = createContaAzulClient('test-token')
 
-    await expect(client.listCategorias()).rejects.toBeInstanceOf(ContaAzulRateLimitError)
+    await expect(client.listCategorias()).rejects.toBeInstanceOf(HttpRateLimitError)
   })
 
   it('GivenAPIReturns401_WhenListCategorias_ThenThrowsAuthError', async () => {
@@ -303,7 +342,7 @@ describe('createContaAzulClient', () => {
 
     const client = createContaAzulClient('test-token')
 
-    await expect(client.listVendas()).rejects.toBeInstanceOf(ContaAzulRateLimitError)
+    await expect(client.listVendas()).rejects.toBeInstanceOf(HttpRateLimitError)
   })
 
   it('GivenAPIReturns401_WhenListVendas_ThenThrowsAuthError', async () => {
@@ -399,7 +438,7 @@ describe('createContaAzulClient', () => {
     const client = createContaAzulClient('test-token')
 
     await expect(client.listVendaItens('sale-1')).rejects.toBeInstanceOf(
-      ContaAzulRateLimitError
+      HttpRateLimitError
     )
   })
 
@@ -461,6 +500,6 @@ describe('createContaAzulClient', () => {
 
     const client = createContaAzulClient('test-token')
 
-    await expect(client.listVendedores()).rejects.toBeInstanceOf(ContaAzulRateLimitError)
+    await expect(client.listVendedores()).rejects.toBeInstanceOf(HttpRateLimitError)
   })
 })

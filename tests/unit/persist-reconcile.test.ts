@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { Db } from 'mongodb'
-import { reconcileDocuments } from '../../src/lib/persist/reconcile.js'
+import { ReconcileScopeError, reconcileDocuments } from '../../src/lib/persist/reconcile.js'
 import { normalizePersistDocument } from '../../src/lib/persist/normalize.js'
 
 describe('reconcileDocuments', () => {
@@ -24,13 +24,44 @@ describe('reconcileDocuments', () => {
     } as unknown as Db
   })
 
-  it('GivenStaleRows_WhenReconciling_ThenDeletesMissingIds', async () => {
+  it('GivenMonth1Docs_WhenReconcileMonth2Docs_ThenMonth1Survives', async () => {
     collection.find.mockReturnValue({
       limit: () => ({
         toArray: async () => [
-          { id: 'sale-1' },
-          { id: 'sale-2' },
+          { id: 'sale-jan-1' },
+          { id: 'sale-jan-2' },
         ],
+      }),
+    })
+
+    const febDoc = normalizePersistDocument(
+      { id: 'sale-feb-1', data: { tipo: 'VENDA' } },
+      'tenant-1',
+      'store-1'
+    )
+
+    await expect(
+      reconcileDocuments(db, 'sales', 'tenant-1', 'store-1', [febDoc])
+    ).rejects.toBeInstanceOf(ReconcileScopeError)
+    expect(collection.deleteMany).not.toHaveBeenCalled()
+  })
+
+  it('GivenReconcileWithoutFullViewScope_WhenSales_ThenThrows', async () => {
+    const doc = normalizePersistDocument(
+      { id: 'sale-1', data: { tipo: 'VENDA' } },
+      'tenant-1',
+      'store-1'
+    )
+
+    await expect(
+      reconcileDocuments(db, 'sales', 'tenant-1', 'store-1', [doc])
+    ).rejects.toThrow(/full-view scope/i)
+  })
+
+  it('GivenFullViewScope_WhenReconcilingSales_ThenDeletesMissingIds', async () => {
+    collection.find.mockReturnValue({
+      limit: () => ({
+        toArray: async () => [{ id: 'sale-1' }, { id: 'sale-2' }],
       }),
     })
 
@@ -41,7 +72,14 @@ describe('reconcileDocuments', () => {
     )
 
     collection.deleteMany.mockResolvedValue({ deletedCount: 1 })
-    const result = await reconcileDocuments(db, 'sales', 'tenant-1', 'store-1', [keep])
+    const result = await reconcileDocuments(
+      db,
+      'sales',
+      'tenant-1',
+      'store-1',
+      [keep],
+      { isFullView: true }
+    )
 
     expect(result.deleted).toBe(1)
     expect(collection.deleteMany).toHaveBeenCalledWith({

@@ -1,3 +1,9 @@
+export {
+  HttpRateLimitError,
+  RateGateTimeoutError,
+} from '../http-rate-gate/errors.js'
+
+/** @deprecated Use RateGateTimeoutError or HttpRateLimitError */
 export class ContaAzulRateLimitError extends Error {
   readonly retryAfterMs: number
 
@@ -6,6 +12,18 @@ export class ContaAzulRateLimitError extends Error {
     this.name = 'ContaAzulRateLimitError'
     this.retryAfterMs = retryAfterMs
   }
+}
+
+export function isRateLimitError(err: unknown): err is {
+  retryAfterMs: number
+  name: string
+} {
+  if (!(err instanceof Error)) return false
+  return (
+    err.name === 'ContaAzulRateLimitError' ||
+    err.name === 'RateGateTimeoutError' ||
+    err.name === 'HttpRateLimitError'
+  )
 }
 
 export function parseRetryAfterMs(header: string | null): number {

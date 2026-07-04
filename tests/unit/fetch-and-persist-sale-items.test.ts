@@ -130,4 +130,22 @@ describe('fetchAndPersistSaleItems', () => {
     expect(result.synced).toBe(0)
     expect(mockMarkSaleItemsSynced).toHaveBeenCalled()
   })
+
+  it('GivenRest404_WhenFetchItems_ThenThrowsGraphQLErrorNotTypeError', async () => {
+    mockFetchVendaItens.mockRejectedValue(new Error('Conta Azul REST 404 for sale sale-missing'))
+    const context = createTestContext({ authClaims: { sub: WORKER_JWT_SUBJECT } })
+
+    await expect(
+      fetchAndPersistSaleItems(
+        null,
+        {
+          tenantId: 'tenant-1',
+          storeId: 'store-1',
+          saleId: 'sale-missing',
+        },
+        context
+      )
+    ).rejects.toThrow(/404/)
+    expect(mockPersistToCollection).not.toHaveBeenCalled()
+  })
 })

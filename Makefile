@@ -21,9 +21,9 @@ INFISICAL_PULL_FILE ?= .env.development
 INFISICAL_CREDENTIALS_FILE ?= ../infisical/.env
 INFISICAL_SECRET_KEYS_FILE ?= config/infisical-secret-keys.list
 
-.PHONY: help dev dev-down dev-logs down logs compose-config test test-unit test-e2e test-e2e-auth build generate-types print-schema sync-auth test-compose-worker local-mongo \
+.PHONY: help dev dev-down dev-logs down logs compose-config test test-unit test-sync-auth test-e2e test-e2e-auth build generate-types print-schema sync-auth test-compose-worker local-mongo \
 	infisical-check pull-secrets upload-secrets validate-secrets bootstrap-deploy-secrets set-github-env \
-	migrate-tenant-id reconcile-connections
+	migrate-tenant-id reconcile-connections clean-dev-seeds migrate-total-faturado
 
 help:
 	@echo "Conta Azul Yoga Subgraph — Local Development Commands:"
@@ -41,10 +41,13 @@ help:
 	@echo "  make down            Stop the subgraph stack (Redis tokens kept in volume)"
 	@echo "  make test            Run unit tests"
 	@echo "  make test-unit       Run unit tests"
+	@echo "  make test-sync-auth  Shell contract tests for sync-dev-auth.sh"
 	@echo "  make test-e2e        Run containerized E2E tests (auth disabled)"
-	@echo "  make test-e2e-auth   Run Keycloak/JWT auth E2E tests"
+	@echo "  make test-e2e-auth   Run JWT auth E2E tests (Zitadel/HS256)"
 	@echo "  make sync-auth       Fetch DEV_AUTH_BEARER via scripts/sync-dev-auth.sh"
 	@echo "  make migrate-tenant-id  Migrate Redis + Mongo tenant IDs (SOURCE_TENANT, TARGET_TENANT, DRY_RUN)"
+	@echo "  make migrate-total-faturado  Backfill totalFaturado from legacy valorTotal on sales docs (MONGO_URL, DRY_RUN=1)"
+	@echo "  make clean-dev-seeds     Dev-only: remove WireMock seed sales from mcp-cursor-test (DRY_RUN=1 default)"
 	@echo "  make reconcile-connections  Report/fix Redis zset drift for ACTIVE Mongo connections (ARGS=--fix-zset)"
 	@echo "  make build           Build Docker image"
 	@echo "  make print-schema    Export assembled GraphQL SDL artifact"
@@ -159,11 +162,15 @@ test:
 test-unit:
 	npm run test:unit
 
+test-sync-auth:
+	@chmod +x tests/unit/sync-dev-auth.spec.sh
+	@./tests/unit/sync-dev-auth.spec.sh
+
 test-e2e:
 	npm run test:e2e
 
 test-e2e-auth:
-	npm run test:e2e:auth
+	npm run test:auth-e2e
 
 sync-auth:
 	@./scripts/sync-dev-auth.sh
@@ -234,3 +241,12 @@ migrate-tenant-id:
 reconcile-connections:
 	@REDIS_URL="$(REDIS_URL)" MONGODB_URL="$(MONGODB_URL)" \
 	  npx tsx scripts/reconcile-connection-state.ts $(ARGS)
+
+clean-dev-seeds:
+	@chmod +x scripts/clean-dev-store-seeds.sh
+	@DRY_RUN="$(DRY_RUN)" MONGO_CONTAINER="$(MONGO_CONTAINER)" DB_NAME="$(DB_NAME)" \
+	  ./scripts/clean-dev-store-seeds.sh $(STORE_ID)
+
+migrate-total-faturado:
+	@MONGO_URL="$(MONGO_URL)" DB_NAME="$(DB_NAME)" DRY_RUN="$(DRY_RUN)" \
+	  node --import tsx scripts/migrate-total-faturado.ts

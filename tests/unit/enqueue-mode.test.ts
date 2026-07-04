@@ -19,7 +19,11 @@ const { enqueueReconcileStore } = await import(
 describe('enqueueReconcileStore mode', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockEnqueueStoreReconcileJob.mockResolvedValue({ jobId: 'uuid-job', streamId: '1-0' })
+    mockEnqueueStoreReconcileJob.mockResolvedValue({
+      jobId: 'uuid-job',
+      workflowId: 'wf-1',
+      enqueued: true,
+    })
   })
 
   it('passes mode and returns jobId', async () => {
@@ -33,6 +37,25 @@ describe('enqueueReconcileStore mode', () => {
     expect(mockEnqueueStoreReconcileJob).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ mode: 'BACKFILL' })
+    )
+  })
+
+  it('passes incrementalDepth to enqueue service', async () => {
+    const context = createTestContext({ authClaims: { sub: WORKER_JWT_SUBJECT } })
+    await enqueueReconcileStore(
+      null,
+      {
+        tenantId: 'tenant-1',
+        storeId: 'store-1',
+        trigger: 'scheduled',
+        mode: 'INCREMENTAL',
+        incrementalDepth: 'FAST',
+      },
+      context
+    )
+    expect(mockEnqueueStoreReconcileJob).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ incrementalDepth: 'FAST' })
     )
   })
 })

@@ -116,6 +116,18 @@ describe('expandEntitySDL', () => {
     expect(sdl).not.toContain('syncSales')
   })
 
+  it('GivenDateField_WhenExpanding_ThenUsesDateComparisonExp', () => {
+    const entityWithDate: EntityDef = {
+      ...saleEntity,
+      fields: [
+        ...saleEntity.fields,
+        { name: 'data', type: 'Date', nullable: true },
+      ],
+    }
+    const sdl = expandEntitySDL(entityWithDate)
+    expect(sdl).toContain('data: DateComparisonExp')
+  })
+
   it('GivenRestDirectiveOnOtherEntity_WhenExpanding_ThenEmitsSyncMutation', () => {
     const entityWithRest: EntityDef = {
       ...categoryEntity,

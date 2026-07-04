@@ -3,6 +3,7 @@ import type { BoolExp } from '../filter/types.js'
 
 export interface ConnectionArgs {
   first?: number | null
+  offset?: number | null
   after?: string | null
   last?: number | null
   before?: string | null

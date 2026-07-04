@@ -1,0 +1,61 @@
+enum StoreSyncProcessState {
+  IDLE
+  SYNCING
+  COMPLETED
+  FAILED
+}
+
+type StoreSyncJobSummary {
+  jobId: ID!
+  phase: SyncPhase!
+  status: SyncStatus!
+  percentage: Int!
+  errorMessage: String
+  updatedAt: String!
+}
+
+type StoreSyncProcess {
+  storeId: ID!
+  tenantId: String!
+  state: StoreSyncProcessState!
+  jobId: ID
+  phase: SyncPhase
+  status: SyncStatus
+  percentage: Int
+  months: [MonthSyncProgress!]
+  errorMessage: String
+  updatedAt: String!
+  partialFailure: Boolean!
+  deadLetterCount: Int!
+  lastFailedJob: StoreSyncJobSummary
+}
+
+extend type Query {
+  storeSyncProcess(storeId: ID!): StoreSyncProcess
+  storeSyncProcesses: [StoreSyncProcess!]!
+}
+
+extend type Subscription {
+  storeSyncProcess(storeId: ID!): StoreSyncProcess!
+}
+
+type StoreSyncEvent
+  @model
+  @mongo(collection: "store_sync_events")
+  @tenant(field: "tenantId") {
+  id: ID!
+  storeId: ID!
+  kind: String!
+  eventType: String!
+  jobId: ID
+  phase: String
+  status: String
+  percentage: Int
+  message: String
+  occurredAt: String!
+  occurredAtEpoch: Float!
+}
+
+extend type Subscription {
+  storeSyncEvents(where: StoreSyncEvent_bool_exp): StoreSyncEvent!
+}

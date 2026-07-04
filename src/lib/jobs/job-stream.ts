@@ -1,6 +1,3 @@
-import type { Redis } from 'ioredis'
-import { jobStreamKey } from '../conta-azul-api/config.js'
-
 export type JobType =
   | 'reconcile.store'
   | 'disconnect.store'
@@ -8,7 +5,9 @@ export type JobType =
   | 'sync.sales'
   | 'sync.sale_items'
 
-export type SyncMode = 'BACKFILL' | 'INCREMENTAL'
+export type SyncMode = 'BACKFILL' | 'INCREMENTAL' | 'RECENT'
+
+export type IncrementalDepth = 'fast' | 'deep' | 'full'
 
 export interface SyncJobPayload {
   type: JobType
@@ -25,6 +24,7 @@ export interface SyncJobPayload {
   windowEnd?: string
   chunkIndex?: number
   chunkTotal?: number
+  incrementalDepth?: IncrementalDepth
 }
 
 export function serializeJobPayload(payload: SyncJobPayload): string {
@@ -39,21 +39,8 @@ export function parseJobPayload(raw: string): SyncJobPayload {
   if (!parsed.mode) {
     parsed.mode = 'INCREMENTAL'
   }
-  return parsed
-}
-
-export async function enqueueJob(
-  redis: Redis,
-  payload: SyncJobPayload
-): Promise<string> {
-  const id = await redis.xadd(
-    jobStreamKey(),
-    '*',
-    'payload',
-    serializeJobPayload(payload)
-  )
-  if (!id) {
-    throw new Error('Failed to enqueue job')
+  if (!parsed.incrementalDepth) {
+    parsed.incrementalDepth = 'full'
   }
-  return id
+  return parsed
 }

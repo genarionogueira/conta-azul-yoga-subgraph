@@ -45,6 +45,26 @@ export class ConnectionRepository {
     return doc
   }
 
+  async upsertActiveNameByConnectionId(
+    tenantId: string,
+    connectionId: string,
+    name: string
+  ): Promise<ConnectionDocument | null> {
+    const existing = await this.findByConnectionId(tenantId, connectionId)
+    if (!existing) {
+      return null
+    }
+
+    const storeId = resolveStoreId(existing)
+    const displayName = name.trim() || storeId
+    const now = new Date()
+    await this.collection().updateOne(
+      { tenantId, connectionId },
+      { $set: { name: displayName, updatedAt: now } }
+    )
+    return this.findByConnectionId(tenantId, connectionId)
+  }
+
   async upsertActiveName(tenantId: string, storeId: string, name: string): Promise<void> {
     const now = new Date()
     const displayName = name.trim() || storeId
@@ -58,9 +78,9 @@ export class ConnectionRepository {
     }
 
     await this.collection().updateOne(
-      { tenantId, $or: [{ storeId }, { id: storeId }] },
+      { tenantId, storeId },
       {
-        $set: { name: displayName, updatedAt: now, storeId, status: 'ACTIVE' as ConnectionStatus },
+        $set: { name: displayName, updatedAt: now, status: 'ACTIVE' as ConnectionStatus },
         $setOnInsert: {
           tenantId,
           connectionId: randomUUID(),
@@ -119,7 +139,7 @@ export class ConnectionRepository {
   async delete(tenantId: string, id: string): Promise<void> {
     await this.collection().deleteOne({
       tenantId,
-      $or: [{ storeId: id }, { id }, { connectionId: id }],
+      $or: [{ storeId: id }, { connectionId: id }],
     })
   }
 
@@ -138,7 +158,7 @@ export class ConnectionRepository {
     const doc = await this.collection().findOne({
       tenantId,
       status: 'ACTIVE',
-      $or: [{ storeId }, { id: storeId }],
+      storeId,
     })
     return doc ? normalizeConnectionDocument(doc) : null
   }
@@ -157,7 +177,7 @@ export class ConnectionRepository {
   async findOne(tenantId: string, id: string): Promise<ConnectionDocument | null> {
     const doc = await this.collection().findOne({
       tenantId,
-      $or: [{ storeId: id }, { id }, { connectionId: id }],
+      $or: [{ storeId: id }, { connectionId: id }],
     })
     return doc ? normalizeConnectionDocument(doc) : null
   }

@@ -12,12 +12,38 @@ export async function buildConnection<T extends Document>(
   sort?: Sort
 ): Promise<Connection<T>> {
   validateConnectionArgs(args)
-  const { first, after, last, before, where, distinct_on } = args
+  const { first, offset, after, last, before, where, distinct_on } = args
 
   if (last != null && first == null) {
     return buildBackward(repo, { last, before, where, distinct_on }, sort)
   }
+  if (offset != null && after == null) {
+    return buildForwardOffset(repo, { first: first ?? DEFAULT_PAGE_SIZE, offset, where, distinct_on }, sort)
+  }
   return buildForward(repo, { first: first ?? DEFAULT_PAGE_SIZE, after, where, distinct_on }, sort)
+}
+
+async function buildForwardOffset<T extends Document>(
+  repo: MongoRepository<T>,
+  args: { first: number; offset: number; where?: ConnectionArgs['where']; distinct_on?: ConnectionArgs['distinct_on'] },
+  sort?: Sort
+): Promise<Connection<T>> {
+  const { first, offset, where, distinct_on: distinctOn } = args
+  const skip = Math.max(0, Math.floor(offset))
+
+  const [items, totalCount] = await Promise.all([
+    repo.findMany({ where, limit: first, offset: skip, sort, distinctOn }),
+    repo.count(where, distinctOn),
+  ])
+
+  const nodes = items as T[]
+  const edges = nodes.map((node, i) => ({ cursor: encodeCursor(skip + i), node }))
+
+  return buildConnectionResult(edges, nodes, {
+    hasNextPage: skip + nodes.length < totalCount,
+    hasPreviousPage: skip > 0,
+    totalCount,
+  })
 }
 
 async function buildForward<T extends Document>(

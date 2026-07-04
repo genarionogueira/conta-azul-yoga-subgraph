@@ -5,6 +5,7 @@ import {
   ensureConnectionsIndexes,
   ensureSaleItemIndexes,
   ensureSalesIndexes,
+  ensureStoreSyncEventIndexes,
 } from '../../src/lib/mongo/indexes.js'
 import type { Db } from 'mongodb'
 
@@ -63,31 +64,55 @@ describe('ensureSalesIndexes', () => {
 })
 
 describe('ensureConnectionsIndexes', () => {
-  it('GivenIndexKeySpecsConflict_WhenEnsuringIndexes_ThenDropsAndRecreates', async () => {
-    const conflict = new MongoServerError('IndexKeySpecsConflict')
-    conflict.code = 86
-    let sparseAttempts = 0
-    const createIndex = vi.fn().mockImplementation(async (key, options) => {
-      if (
-        JSON.stringify(key) === JSON.stringify({ tenantId: 1, id: 1 }) &&
-        options?.sparse === true
-      ) {
-        sparseAttempts += 1
-        if (sparseAttempts === 1) {
-          throw conflict
-        }
-      }
-      return 'ok'
-    })
-    const dropIndex = vi.fn().mockResolvedValue(undefined)
+  it('GivenDb_WhenEnsuringIndexes_ThenCreatesConnectionLookupIndexes', async () => {
+    const createIndex = vi.fn().mockResolvedValue('ok')
     const db = {
-      collection: vi.fn().mockReturnValue({ createIndex, dropIndex }),
+      collection: vi.fn().mockReturnValue({ createIndex }),
     } as unknown as Db
 
-    await expect(ensureConnectionsIndexes(db)).resolves.toBeUndefined()
+    await ensureConnectionsIndexes(db)
 
-    expect(dropIndex).toHaveBeenCalledWith('tenantId_1_id_1')
-    expect(sparseAttempts).toBe(2)
+    expect(
+      createIndex.mock.calls.some(
+        (call) =>
+          JSON.stringify(call[0]) === JSON.stringify({ tenantId: 1, connectionId: 1 }) &&
+          call[1]?.unique === true
+      )
+    ).toBe(true)
+    expect(
+      createIndex.mock.calls.some(
+        (call) => JSON.stringify(call[0]) === JSON.stringify({ tenantId: 1, connectedAt: -1 })
+      )
+    ).toBe(true)
+    expect(
+      createIndex.mock.calls.some(
+        (call) => JSON.stringify(call[0]) === JSON.stringify({ tenantId: 1, id: 1 })
+      )
+    ).toBe(false)
+  })
+})
+
+describe('ensureStoreSyncEventIndexes', () => {
+  it('GivenDb_WhenEnsuringIndexes_ThenCreatesStoreSyncEventLookupIndexes', async () => {
+    const createIndex = vi.fn().mockResolvedValue('ok')
+    const db = {
+      collection: vi.fn().mockReturnValue({ createIndex }),
+    } as unknown as Db
+
+    await ensureStoreSyncEventIndexes(db)
+
+    expect(
+      createIndex.mock.calls.some(
+        (call) =>
+          JSON.stringify(call[0]) ===
+          JSON.stringify({ tenantId: 1, storeId: 1, occurredAt: -1 })
+      )
+    ).toBe(true)
+    expect(
+      createIndex.mock.calls.some(
+        (call) => JSON.stringify(call[0]) === JSON.stringify({ tenantId: 1, eventType: 1 })
+      )
+    ).toBe(true)
   })
 })
 

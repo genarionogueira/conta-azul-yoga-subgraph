@@ -1,0 +1,40 @@
+# Auth E2E — JWT required, HS256 dev fallback only (no Zitadel issuer).
+services:
+  mongo:
+    ports: !override
+      - '0:27017'
+
+  redis:
+    ports: !override
+      - '0:6379'
+    command: redis-server --appendonly no --maxmemory 128mb --maxmemory-policy allkeys-lru
+    volumes: !override []
+    tmpfs:
+      - /data
+
+  yoga-subgraph:
+    ports: !override
+      - '0:4000'
+    environment:
+      PORT: '4000'
+      NODE_ENV: test
+      DEFAULT_DEV_TENANT_ID: dev-tenant
+      JWT_REQUIRED: 'true'
+      JWT_SECRET: e2e-jwt-secret
+      JWT_ISSUER: avcd
+      JWT_AUDIENCE: conta-azul-service
+      ZITADEL_ISSUER: ''
+      ZITADEL_PROJECT_ID: ''
+      REDIS_URL: redis://redis:6379
+      MONGODB_URL: mongodb://mongo:27017/conta_azul
+      CORS_ALLOWED_ORIGINS: http://localhost:3001
+      TENANT_DISCOVERY_MODE: scan
+    healthcheck:
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+
+networks:
+  default:
+    name: e2e-auth-avcd_default

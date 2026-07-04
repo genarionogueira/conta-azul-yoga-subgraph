@@ -77,18 +77,4 @@ describe('CategorySyncService', () => {
     expect(result.status).toBe('skipped')
     expect(result.skippedCount).toBe(1)
   })
-
-  it('GivenConnectedStore_WhenDisconnectStoreData_ThenDeletesCategoriesOnly', async () => {
-    service = new CategorySyncService(tokenStore, redis as never, () => db, publisher)
-
-    vi.mocked(db.collection).mockReturnValue({
-      deleteMany: vi.fn().mockResolvedValue({ deletedCount: 2 }),
-      deleteOne: vi.fn().mockResolvedValue({ deletedCount: 1 }),
-    } as never)
-
-    const result = await service.disconnectStoreData('tenant-1', 'store-1')
-
-    expect(result.deleted).toBe(2)
-    expect(tokenStore.deleteConnection).not.toHaveBeenCalled()
-  })
 })

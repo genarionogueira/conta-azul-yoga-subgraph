@@ -183,4 +183,48 @@ describe('buildConnection', () => {
     expect(result.pageInfo.hasNextPage).toBe(false)
     expect(result.pageInfo.hasPreviousPage).toBe(false)
   })
+
+  it('GivenOffset25AndFirst5_WhenCalled_ThenSkips25AndReturnsNext5', async () => {
+    const items = Array.from({ length: 50 }, (_, i) => ({ id: `item-${i}` }))
+    const { repo, findMany } = createMockRepo(items)
+
+    const result = await buildConnection(repo, { first: 5, offset: 25 })
+
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ limit: 5, offset: 25 }))
+    expect(result.nodes.map((n) => n.id)).toEqual([
+      'item-25',
+      'item-26',
+      'item-27',
+      'item-28',
+      'item-29',
+    ])
+    expect(result.pageInfo.hasPreviousPage).toBe(true)
+    expect(result.pageInfo.hasNextPage).toBe(true)
+    expect(result.pageInfo.startCursor).toBe(encodeCursor(25))
+  })
+
+  it('GivenOffsetAtTailBoundary_WhenCalled_ThenHasNextPageFalse', async () => {
+    const items = Array.from({ length: 30 }, (_, i) => ({ id: `item-${i}` }))
+    const { repo } = createMockRepo(items)
+
+    const result = await buildConnection(repo, { first: 5, offset: 25 })
+
+    expect(result.nodes.map((n) => n.id)).toEqual([
+      'item-25',
+      'item-26',
+      'item-27',
+      'item-28',
+      'item-29',
+    ])
+    expect(result.pageInfo.hasNextPage).toBe(false)
+  })
+
+  it('GivenOffsetAndAfter_WhenCalled_ThenThrows', async () => {
+    const items = Array.from({ length: 10 }, (_, i) => ({ id: `item-${i}` }))
+    const { repo } = createMockRepo(items)
+
+    await expect(
+      buildConnection(repo, { first: 5, offset: 5, after: encodeCursor(0) }),
+    ).rejects.toMatchObject({ name: 'GraphQLError' })
+  })
 })

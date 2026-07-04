@@ -5,44 +5,58 @@ export interface SalesWindow {
   chunkTotal: number
 }
 
-function backfillMonths(): number {
+export function backfillMonths(): number {
   const raw = process.env.BACKFILL_MONTHS?.trim()
   const parsed = raw ? Number.parseInt(raw, 10) : 24
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 24
 }
 
-function monthStart(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1))
+export function monthStart(date: Date, monthsBack = 0): Date {
+  const month = date.getUTCMonth() - monthsBack
+  const year = date.getUTCFullYear() + Math.floor(month / 12)
+  const normalizedMonth = ((month % 12) + 12) % 12
+  return new Date(Date.UTC(year, normalizedMonth, 1))
 }
 
-function monthEnd(date: Date): string {
+export function monthEndIso(date: Date): string {
   const end = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0))
   return end.toISOString().slice(0, 10)
 }
 
-function monthStartIso(date: Date): string {
+export function monthStartIso(date: Date): string {
   return monthStart(date).toISOString().slice(0, 10)
 }
 
-export function planSalesWindows(now: Date = new Date()): SalesWindow[] {
-  const months = backfillMonths()
+export function planSalesWindowsFromDate(
+  oldestMonthStart: Date,
+  now: Date = new Date()
+): SalesWindow[] {
   const windows: SalesWindow[] = []
-  const cursor = monthStart(now)
-  cursor.setUTCMonth(cursor.getUTCMonth() - (months - 1))
-
+  let cursor = monthStart(oldestMonthStart)
   const endMonth = monthStart(now)
+
   while (cursor <= endMonth) {
     windows.push({
       dataInicio: monthStartIso(cursor),
-      dataFim: monthEnd(cursor),
+      dataFim: monthEndIso(cursor),
       chunkIndex: windows.length,
       chunkTotal: 0,
     })
-    cursor.setUTCMonth(cursor.getUTCMonth() + 1)
+    if (cursor.getUTCMonth() === 11) {
+      cursor = new Date(Date.UTC(cursor.getUTCFullYear() + 1, 0, 1))
+    } else {
+      cursor = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 1))
+    }
   }
 
   const chunkTotal = windows.length
   return windows.map((window) => ({ ...window, chunkTotal }))
+}
+
+export function planSalesWindows(now: Date = new Date()): SalesWindow[] {
+  const months = backfillMonths()
+  const start = monthStart(now, months - 1)
+  return planSalesWindowsFromDate(start, now)
 }
 
 export function backfillDoneKey(

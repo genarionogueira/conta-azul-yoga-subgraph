@@ -4,9 +4,9 @@ import { connectionService } from '../../oauth-services.js'
 
 export async function updateConnection(
   _parent: unknown,
-  args: { id: string; name: string },
+  args: { connectionId: string; name: string },
   context: AppContext
 ) {
   const tenantId = requireTenant(context)
-  return connectionService.updateConnection(tenantId, args.id, args.name)
+  return connectionService.updateConnection(tenantId, args.connectionId, args.name)
 }

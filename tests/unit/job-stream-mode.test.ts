@@ -39,4 +39,27 @@ describe('job-stream mode', () => {
     })
     expect(parseJobPayload(raw).mode).toBe('INCREMENTAL')
   })
+
+  it('round-trips incrementalDepth and defaults to full when absent', () => {
+    const payload: SyncJobPayload = {
+      type: 'reconcile.store',
+      tenantId: 'tenant-1',
+      storeId: 'store-1',
+      trigger: 'scheduled',
+      attempt: 0,
+      enqueuedAt: '2026-01-01T00:00:00Z',
+      incrementalDepth: 'fast',
+    }
+    expect(parseJobPayload(serializeJobPayload(payload)).incrementalDepth).toBe('fast')
+
+    const raw = JSON.stringify({
+      type: 'reconcile.store',
+      tenantId: 'tenant-1',
+      storeId: 'store-1',
+      trigger: 'scheduled',
+      attempt: 0,
+      enqueuedAt: '2026-01-01T00:00:00Z',
+    })
+    expect(parseJobPayload(raw).incrementalDepth).toBe('full')
+  })
 })

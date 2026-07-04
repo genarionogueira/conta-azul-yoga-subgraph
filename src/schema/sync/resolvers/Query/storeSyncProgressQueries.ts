@@ -1,6 +1,7 @@
 import type { AppContext } from '../../../../context.js'
 import { requireTenant } from '../../../../lib/auth/tenant-context.js'
 import { requireWorkerAuth } from '../../../../lib/auth/worker-auth.js'
+import { mapRateLimitError } from '../../../../lib/conta-azul-api/map-rate-limit-error.js'
 import { createRedisClient } from '../../../../lib/redis/create-redis-client.js'
 import { getDb } from '../../../../lib/mongo/connection.js'
 import {
@@ -8,6 +9,9 @@ import {
   shrinkWindowStart,
 } from '../../../../lib/sync/watermark.js'
 import { salesDateWindow } from '../../../../lib/conta-azul-client.js'
+import { tenantTokenStore } from '../../../../lib/credentials/index.js'
+import { planBackfillWindowsForStore } from '../../../../lib/sync/backfill-discovery.js'
+import { resolvePrimaryJob, resolveStoreSyncProcess } from '../../../../lib/sync/resolve-store-sync-process.js'
 import {
   StoreSyncJobRepository,
   toGraphqlStoreSyncJob,
@@ -33,17 +37,9 @@ export async function activeStoreSyncJob(
 ) {
   const tenantId = requireTenant(context)
   const repo = new StoreSyncJobRepository(getDb)
-  const active = await repo.findActiveJob(tenantId, args.storeId)
-  if (active) {
-    return toGraphqlStoreSyncJob(active)
-  }
-
-  const latest = await repo.findLatestFailedJob(tenantId, args.storeId)
-  if (latest) {
-    return toGraphqlStoreSyncJob(latest)
-  }
-
-  return null
+  const resolved = await resolvePrimaryJob(repo, tenantId, args.storeId)
+  const primary = resolved.job
+  return primary ? toGraphqlStoreSyncJob(primary) : null
 }
 
 export async function contaAzulSalesWatermark(
@@ -67,4 +63,37 @@ export async function contaAzulActiveBackfill(
   const repo = new StoreSyncJobRepository(getDb)
   const active = await repo.findActiveBackfill(args.tenantId, args.storeId)
   return active !== null
+}
+
+export async function backfillSalesWindows(
+  _parent: unknown,
+  args: { tenantId: string; storeId: string },
+  context: AppContext
+) {
+  requireWorkerAuth(context)
+  try {
+    const windows = await planBackfillWindowsForStore(
+      sharedRedis,
+      args.tenantId,
+      args.storeId,
+      tenantTokenStore
+    )
+    return windows.map((window) => ({
+      dataInicio: window.dataInicio,
+      dataFim: window.dataFim,
+      chunkIndex: window.chunkIndex,
+      chunkTotal: window.chunkTotal,
+    }))
+  } catch (err) {
+    mapRateLimitError(err)
+  }
+}
+
+export async function contaAzulStoreSyncProcess(
+  _parent: unknown,
+  args: { tenantId: string; storeId: string },
+  context: AppContext
+) {
+  requireWorkerAuth(context)
+  return resolveStoreSyncProcess(args.tenantId, args.storeId)
 }

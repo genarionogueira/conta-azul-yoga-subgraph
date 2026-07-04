@@ -37,6 +37,18 @@ export interface BooleanComparisonExp {
   _is_null?: boolean | null
 }
 
+export interface DateComparisonExp {
+  _eq?: string | null
+  _neq?: string | null
+  _gt?: string | null
+  _gte?: string | null
+  _lt?: string | null
+  _lte?: string | null
+  _in?: string[] | null
+  _nin?: string[] | null
+  _is_null?: boolean | null
+}
+
 export type BoolExp = Record<string, unknown>
 
 export type ComparisonExp =
@@ -45,3 +57,4 @@ export type ComparisonExp =
   | IntComparisonExp
   | FloatComparisonExp
   | BooleanComparisonExp
+  | DateComparisonExp
