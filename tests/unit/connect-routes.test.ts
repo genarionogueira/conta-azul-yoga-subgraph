@@ -192,6 +192,7 @@ describe('connect-routes', () => {
       deps
     )
 
-    expect(res.body).toContain('Invalid or expired OAuth state')
+    expect(res.body).toContain('already used or expired')
+    expect(res.body).toContain('new login link')
   })
 })
