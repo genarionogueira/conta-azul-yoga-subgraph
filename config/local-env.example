@@ -11,6 +11,11 @@ CONTA_AZUL_CLIENT_SECRET=
 # Optional — omit to use compose Redis/Mongo/Temporal services
 # MONGO_LOCAL_PORT=27018
 # WORKER_PORT=8010
+# Deploy overrides (optional — bootstrap defaults match avcd-worker / compose.dev.yaml)
+# TENANT_ID_CLAIM=urn:zitadel:iam:org:id
+# ALLOW_SUB_AS_TENANT=false
+# CREDENTIALS_EVENTS_ENABLED=true
+# DEFAULT_DEV_TENANT_ID=dev-tenant
 # TEMPORAL_ADDRESS=temporal:7233
 # TEMPORAL_NAMESPACE=default
 # TEMPORAL_TASK_QUEUE=conta-azul-sync
