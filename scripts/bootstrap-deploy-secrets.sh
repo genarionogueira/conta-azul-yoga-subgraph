@@ -145,15 +145,27 @@ if not client_id:
 if not client_secret:
     raise SystemExit(f"❌ CONTA_AZUL_CLIENT_SECRET missing in {env_file}")
 
+tenant_id_claim = local.get("TENANT_ID_CLAIM", "").strip() or "urn:zitadel:iam:org:id"
+allow_sub = local.get("ALLOW_SUB_AS_TENANT", "").strip().lower() or "false"
+credentials_events = local.get("CREDENTIALS_EVENTS_ENABLED", "").strip().lower() or "true"
+default_dev_tenant = local.get("DEFAULT_DEV_TENANT_ID", "").strip() or "dev-tenant"
+temporal_address = local.get("TEMPORAL_ADDRESS", "").strip() or "temporal:7233"
+temporal_namespace = local.get("TEMPORAL_NAMESPACE", "").strip() or "default"
+temporal_task_queue = local.get("TEMPORAL_TASK_QUEUE", "").strip() or "conta-azul-sync"
+
 lines = [
     f"REDIS_URL={redis_url}",
     f"MONGODB_URL={mongodb_url}",
     f"JWT_SECRET={jwt_secret}",
     f"CONTA_AZUL_CLIENT_ID={client_id}",
     f"CONTA_AZUL_CLIENT_SECRET={client_secret}",
-    "TEMPORAL_ADDRESS=temporal:7233",
-    "TEMPORAL_NAMESPACE=default",
-    "TEMPORAL_TASK_QUEUE=conta-azul-sync",
+    f"TENANT_ID_CLAIM={tenant_id_claim}",
+    f"ALLOW_SUB_AS_TENANT={allow_sub}",
+    f"CREDENTIALS_EVENTS_ENABLED={credentials_events}",
+    f"DEFAULT_DEV_TENANT_ID={default_dev_tenant}",
+    f"TEMPORAL_ADDRESS={temporal_address}",
+    f"TEMPORAL_NAMESPACE={temporal_namespace}",
+    f"TEMPORAL_TASK_QUEUE={temporal_task_queue}",
 ]
 
 out_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
