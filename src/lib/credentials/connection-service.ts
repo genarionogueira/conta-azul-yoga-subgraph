@@ -33,7 +33,13 @@ function getSharedCommandRedis(): ReturnType<typeof createRedisClient> {
 export type StartConnectResult = { storeId: string; url: string; state: string }
 
 export type CompleteConnectResult =
-  | { success: true; storeId: string; jobId: string; returnUrl?: string }
+  | {
+      success: true
+      storeId: string
+      jobId: string
+      returnUrl?: string
+      syncDeferred?: boolean
+    }
   | { success: false; storeId: string; error: string; returnUrl?: string }
 
 export interface ConnectionStatusResult {
@@ -600,39 +606,49 @@ export class ConnectionService {
       )
 
       const redis = createRedisClient(process.env.REDIS_URL, 'command')
-      let jobId: string
-      if (reconcileMode === 'BACKFILL') {
-        const recentResult = await enqueueStoreReconcileJob(redis, {
-          tenantId,
-          storeId,
-          trigger: 'connect',
-          mode: 'RECENT',
-          connectionId,
-        })
-        jobId = recentResult.jobId
-        const backfillResult = await enqueueStoreReconcileJob(redis, {
-          tenantId,
-          storeId,
-          trigger: 'connect',
-          mode: 'BACKFILL',
-          connectionId,
-        })
-        if (!backfillResult.enqueued) {
-          console.warn(
-            `[credentials] BACKFILL skipped tenant=${tenantId} store=${storeId} (active workflow)`
-          )
+      let jobId = ''
+      let syncDeferred = false
+      try {
+        if (reconcileMode === 'BACKFILL') {
+          const recentResult = await enqueueStoreReconcileJob(redis, {
+            tenantId,
+            storeId,
+            trigger: 'connect',
+            mode: 'RECENT',
+            connectionId,
+          })
+          jobId = recentResult.jobId
+          const backfillResult = await enqueueStoreReconcileJob(redis, {
+            tenantId,
+            storeId,
+            trigger: 'connect',
+            mode: 'BACKFILL',
+            connectionId,
+          })
+          if (!backfillResult.enqueued) {
+            console.warn(
+              `[credentials] BACKFILL skipped tenant=${tenantId} store=${storeId} (active workflow)`
+            )
+          }
+        } else {
+          const result = await enqueueStoreReconcileJob(redis, {
+            tenantId,
+            storeId,
+            trigger: 'connect',
+            mode: reconcileMode,
+            connectionId,
+          })
+          jobId = result.jobId
         }
-      } else {
-        const result = await enqueueStoreReconcileJob(redis, {
-          tenantId,
-          storeId,
-          trigger: 'connect',
-          mode: reconcileMode,
-          connectionId,
-        })
-        jobId = result.jobId
+      } catch (enqueueErr) {
+        syncDeferred = true
+        const reason = enqueueErr instanceof Error ? enqueueErr.message : 'Unknown error'
+        console.warn(
+          `[credentials] sync enqueue deferred tenant=${tenantId} store=${storeId}: ${reason}`
+        )
+      } finally {
+        await redis.quit().catch(() => {})
       }
-      await redis.quit()
 
       if (state) {
         try {
@@ -651,7 +667,7 @@ export class ConnectionService {
 
       await this.publishConnection(storeId, tenantId)
 
-      return { success: true, storeId, jobId, returnUrl }
+      return { success: true, storeId, jobId, returnUrl, syncDeferred }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unknown error'
       console.error(

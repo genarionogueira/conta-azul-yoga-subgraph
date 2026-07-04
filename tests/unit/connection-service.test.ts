@@ -168,7 +168,12 @@ describe('ConnectionService', () => {
       'valid-state'
     )
 
-    expect(result).toEqual({ success: true, storeId: 'store-1', jobId: 'job-test' })
+    expect(result).toEqual({
+      success: true,
+      storeId: 'store-1',
+      jobId: 'job-test',
+      syncDeferred: false,
+    })
     expect(tokenStore.saveConnection).toHaveBeenCalledWith(
       TEST_TENANT_ID,
       'conn-1',
@@ -231,10 +236,40 @@ describe('ConnectionService', () => {
 
     const result = await service.completeConnectFromCallback('auth-code', 'state-x')
 
-    expect(result).toEqual({ success: true, storeId: 'store-cb', jobId: 'job-test' })
+    expect(result).toEqual({
+      success: true,
+      storeId: 'store-cb',
+      jobId: 'job-test',
+      syncDeferred: false,
+    })
     expect(oauthStateStore.markCompleted).toHaveBeenCalledWith(
       'state-x',
       expect.objectContaining({ storeId: 'store-cb', jobId: 'job-test' })
+    )
+  })
+
+  it('GivenEnqueueFails_WhenCompleteConnectFromCallback_ThenStillSucceedsWithSyncDeferred', async () => {
+    vi.mocked(oauthStateStore.consumeState).mockResolvedValue({
+      tenantId: TEST_TENANT_ID,
+      storeId: 'store-cb',
+    })
+    vi.mocked(tokenStore.saveConnection).mockResolvedValue(undefined)
+    mockOAuthAndAccountFetch()
+    mockEnqueueStoreReconcileJob.mockRejectedValue(
+      new Error('Failed to connect before the deadline')
+    )
+
+    const result = await service.completeConnectFromCallback('auth-code', 'state-x')
+
+    expect(result).toEqual({
+      success: true,
+      storeId: 'store-cb',
+      jobId: '',
+      syncDeferred: true,
+    })
+    expect(oauthStateStore.markCompleted).toHaveBeenCalledWith(
+      'state-x',
+      expect.objectContaining({ storeId: 'store-cb', jobId: '' })
     )
   })
 
