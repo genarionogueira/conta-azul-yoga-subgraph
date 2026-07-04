@@ -3,6 +3,7 @@ dist/
 
 # env files (secrets and local overrides — never commit)
 .env*
+!.env.deploy.local.example
 config/github-env.local
 
 compose.override.local.yaml

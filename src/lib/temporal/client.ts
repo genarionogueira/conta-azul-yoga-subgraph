@@ -20,8 +20,13 @@ let clientPromise: Promise<Client> | null = null
 async function getTemporalClient(): Promise<Client> {
   if (!clientPromise) {
     clientPromise = (async () => {
-      const connection = await Connection.connect({ address: TEMPORAL_ADDRESS })
-      return new Client({ connection, namespace: TEMPORAL_NAMESPACE })
+      try {
+        const connection = await Connection.connect({ address: TEMPORAL_ADDRESS })
+        return new Client({ connection, namespace: TEMPORAL_NAMESPACE })
+      } catch (err) {
+        clientPromise = null
+        throw err
+      }
     })()
   }
   return clientPromise

@@ -46,14 +46,26 @@ function escapeHtml(value: string): string {
     .replaceAll('"', '&quot;')
 }
 
-function renderSuccessPage(storeId: string): string {
+function renderSuccessPage(storeId: string, syncDeferred = false): string {
+  const syncNote = syncDeferred
+    ? '<p>Initial sync will start automatically when the sync service is available.</p>'
+    : ''
   return loadTemplate('callback_success.html')
     .replace('{{STORE_ID}}', escapeHtml(storeId))
     .replace('{{ACCOUNT_LINE}}', '')
+    .replace('{{SYNC_NOTE}}', syncNote)
 }
 
 function renderErrorPage(error: string): string {
-  return loadTemplate('callback_error.html').replace('{{ERROR}}', escapeHtml(error))
+  let friendly = error
+  if (/deadline|ECONNREFUSED|connect failed/i.test(error)) {
+    friendly =
+      'Store linked, but the sync service could not be reached. Return to your assistant — your connection may still work.'
+  } else if (/invalid or expired oauth state/i.test(error)) {
+    friendly =
+      'This login link was already used or expired. Ask your assistant for a new login link.'
+  }
+  return loadTemplate('callback_error.html').replace('{{ERROR}}', escapeHtml(friendly))
 }
 
 export interface ConnectRoutesDeps {
@@ -143,7 +155,7 @@ export async function handleConnectRequest(
       return true
     }
 
-    sendHtml(res, 200, renderSuccessPage(result.storeId))
+    sendHtml(res, 200, renderSuccessPage(result.storeId, result.syncDeferred ?? false))
     return true
   }
 
