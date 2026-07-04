@@ -38,6 +38,24 @@ describe('buildMongoFilter', () => {
     })
   })
 
+  it('GivenDateRangeFilter_WhenBuilding_ThenReturnsMongoGteLte', () => {
+    expect(
+      buildMongoFilter({
+        data: { _gte: '2026-01-15', _lte: '2026-01-31' },
+      })
+    ).toEqual({
+      data: { $gte: '2026-01-15', $lte: '2026-01-31' },
+    })
+  })
+
+  it('GivenInvalidDateFilter_WhenBuilding_ThenThrowsGraphQLError', () => {
+    expect(() =>
+      buildMongoFilter({
+        data: { _eq: 'not-a-date' },
+      })
+    ).toThrow('Invalid date filter value')
+  })
+
   it('GivenAndLogical_WhenBuilding_ThenReturnsMongoAndArray', () => {
     expect(
       buildMongoFilter({

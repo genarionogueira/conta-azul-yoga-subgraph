@@ -9,7 +9,6 @@ const jwtSecret = 'test-secret-for-ws-auth'
 function authSettings(jwtRequired: boolean) {
   return {
     jwtRequired,
-    keycloakEnabled: false,
     jwtSecret,
     jwtIssuer: 'avcd',
     jwtAudience: 'conta-azul-service',

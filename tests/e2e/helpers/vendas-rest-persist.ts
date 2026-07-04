@@ -21,6 +21,7 @@ export function mapCaSaleToPersistDocument(item: Record<string, unknown>) {
       clienteNome: cliente?.nome ?? null,
       clienteId: cliente?.id ?? null,
       origem: item.origem ?? null,
+      totalFaturado: item.total ?? null,
     },
   }
 }

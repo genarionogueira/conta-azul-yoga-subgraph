@@ -122,3 +122,33 @@ export async function getWiremockRequests(): Promise<
   }
   return body.requests ?? []
 }
+
+export function todayUtcIso(now: Date = new Date()): string {
+  return now.toISOString().slice(0, 10)
+}
+
+function extractQueryParam(
+  request: {
+    url?: string
+    queryParameters?: Record<string, { values?: string[] }>
+  },
+  key: string
+): string | undefined {
+  const fromParams = request.queryParameters?.[key]?.values?.[0]
+  if (fromParams) return fromParams
+  const url = request.url ?? ''
+  const match = url.match(new RegExp(`[?&]${key}=([^&]+)`))
+  return match ? decodeURIComponent(match[1]) : undefined
+}
+
+export async function listVendaBuscaRequests(): Promise<
+  Array<{ data_inicio?: string; data_fim?: string }>
+> {
+  const requests = await getWiremockRequests()
+  return requests
+    .filter((entry) => entry.request?.url?.includes('/v1/venda/busca'))
+    .map((entry) => ({
+      data_inicio: extractQueryParam(entry.request ?? {}, 'data_inicio'),
+      data_fim: extractQueryParam(entry.request ?? {}, 'data_fim'),
+    }))
+}

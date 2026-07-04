@@ -27,6 +27,30 @@ describe('persist mutations', () => {
     mockPersistToCollection.mockResolvedValue({ synced: 1, deleted: 0, errors: [] })
   })
 
+  it('GivenWorkerAuth_WhenPersistSalesReconcile_ThenUsesUpsertForChunkedBackfill', async () => {
+    const context = createTestContext({ authClaims: { sub: WORKER_JWT_SUBJECT } })
+    await persistSales(
+      null,
+      {
+        tenantId: 'tenant-1',
+        storeId: 'store-1',
+        documents: [{ id: 'sale-1', data: { tipo: 'VENDA' } }],
+        mode: 'RECONCILE',
+      },
+      context
+    )
+
+    expect(mockPersistToCollection).toHaveBeenCalledWith(
+      expect.anything(),
+      'sales',
+      'tenant-1',
+      'store-1',
+      expect.any(Array),
+      'UPSERT',
+      { connectionId: undefined }
+    )
+  })
+
   it('GivenWorkerAuth_WhenPersistSalesUpsert_ThenWritesSalesCollection', async () => {
     const context = createTestContext({ authClaims: { sub: WORKER_JWT_SUBJECT } })
     const result = await persistSales(

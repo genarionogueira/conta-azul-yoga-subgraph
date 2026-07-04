@@ -3,11 +3,8 @@ import type { AppContext } from '../../../../context.js'
 import { requireTenant, WORKER_CONTEXT_TENANT_ID } from '../../../../lib/auth/tenant-context.js'
 import { isWorkerAuth } from '../../../../lib/auth/worker-auth.js'
 import { getDb } from '../../../../lib/mongo/connection.js'
-import { subscribeStoreSyncProgress } from '../../../../lib/sync/store-sync-job-bridge.js'
-import {
-  StoreSyncJobRepository,
-  toGraphqlStoreSyncJob,
-} from '../../../../lib/sync/store-sync-job-repository.js'
+import { subscribeStoreSyncProgressByStore } from '../../../../lib/sync/store-sync-job-buffer.js'
+import { StoreSyncJobRepository } from '../../../../lib/sync/store-sync-job-repository.js'
 
 export async function storeSyncProgressByStoreSubscription(
   _parent: unknown,
@@ -19,13 +16,9 @@ export async function storeSyncProgressByStoreSubscription(
   }
   const tenantId = requireTenant(context)
   const repo = new StoreSyncJobRepository(getDb)
-  const active = await repo.findActiveJob(tenantId, args.storeId)
-  if (!active) {
-    return emptyStoreSyncProgressStream()
-  }
-
+  const activeJob = await repo.findActiveJob(tenantId, args.storeId)
   return filterStoreSyncProgressStream(
-    subscribeStoreSyncProgress(active.jobId),
+    subscribeStoreSyncProgressByStore(tenantId, args.storeId, activeJob?.jobId),
     tenantId,
     args.storeId
   )
@@ -33,15 +26,11 @@ export async function storeSyncProgressByStoreSubscription(
 
 export const storeSyncProgressByStoreSubscriptionResolve = (event: unknown) => event
 
-async function* emptyStoreSyncProgressStream(): AsyncGenerator<never> {
-  return
-}
-
 async function* filterStoreSyncProgressStream(
-  stream: AsyncIterable<ReturnType<typeof toGraphqlStoreSyncJob>>,
+  stream: AsyncIterable<Record<string, unknown>>,
   tenantId: string,
   storeId: string
-): AsyncGenerator<ReturnType<typeof toGraphqlStoreSyncJob>> {
+): AsyncGenerator<Record<string, unknown>> {
   for await (const event of stream) {
     if (event.tenantId === tenantId && event.storeId === storeId) {
       yield event

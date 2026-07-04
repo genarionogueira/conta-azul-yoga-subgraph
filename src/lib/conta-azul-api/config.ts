@@ -19,10 +19,6 @@ export function contaAzulAcquireMaxWaitMs(): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 15_000
 }
 
-export function jobStreamKey(): string {
-  return process.env.JOB_STREAM_KEY?.trim() || 'conta_azul:jobs'
-}
-
 export function progressReportEveryN(): number {
   const raw = process.env.PROGRESS_REPORT_EVERY_N?.trim()
   if (!raw) return 5

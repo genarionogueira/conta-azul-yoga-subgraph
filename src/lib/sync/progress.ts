@@ -76,3 +76,33 @@ export function initialDisconnectResources(): ResourceProgressLike[] {
     { resource: 'credentials', total: 1, completed: 0 },
   ]
 }
+
+export type SyncProgressStatus = 'PENDING' | 'RUNNING' | 'COMPLETE' | 'FAILED'
+
+const STREAM_STATUS_RANK: Record<SyncProgressStatus, number> = {
+  PENDING: 0,
+  RUNNING: 1,
+  COMPLETE: 2,
+  FAILED: 2,
+}
+
+/** Stream events must not downgrade status after GraphQL progress writes. */
+export function mergeStreamProgressStatus(
+  existing: SyncProgressStatus | undefined,
+  incoming: SyncProgressStatus
+): SyncProgressStatus {
+  if (!existing) return incoming
+  if (incoming === 'FAILED') return 'FAILED'
+  if (existing === 'COMPLETE' || existing === 'FAILED') return existing
+  return STREAM_STATUS_RANK[incoming] >= STREAM_STATUS_RANK[existing] ? incoming : existing
+}
+
+export function mergeStreamProgressPercentage(
+  existing: number | undefined,
+  incoming: number,
+  mergedStatus: SyncProgressStatus
+): number {
+  const base = existing ?? 0
+  if (mergedStatus === 'COMPLETE') return 100
+  return Math.max(base, incoming)
+}

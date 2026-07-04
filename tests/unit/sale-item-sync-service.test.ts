@@ -7,8 +7,8 @@ import { TokenNotFoundError } from '../../src/lib/credentials/tenant-token-store
 
 const mockListVendaItens = vi.fn()
 
-vi.mock('../../src/lib/conta-azul-client.js', () => ({
-  createContaAzulClient: vi.fn(() => ({
+vi.mock('../../src/lib/conta-azul-api/client-factory.js', () => ({
+  createLimitedContaAzulClient: vi.fn(() => ({
     listVendaItens: (...args: unknown[]) => mockListVendaItens(...args),
   })),
 }))
@@ -54,6 +54,7 @@ describe('SaleItemSyncService', () => {
         }),
         toArray: async () => [],
       }),
+      findOne: vi.fn().mockResolvedValue({ dataAlteracao: '2026-01-15T10:00:00Z' }),
       insertOne: vi.fn(),
       updateOne: vi.fn(),
       deleteMany: vi.fn().mockResolvedValue({ deletedCount: 0 }),
@@ -88,6 +89,14 @@ describe('SaleItemSyncService', () => {
     expect(publisher.publish).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'reconcile.sale_items.completed' })
     )
+  })
+
+  it('GivenUnexpectedApiError_WhenSyncSaleItemsForSale_ThenRethrows', async () => {
+    mockListVendaItens.mockRejectedValue(new Error('upstream 500'))
+
+    await expect(
+      service.syncSaleItemsForSale('tenant-1', 'store-1', 'sale-1', 'worker')
+    ).rejects.toThrow('upstream 500')
   })
 
   it('GivenConnectedStore_WhenDeleteStoreSaleItems_ThenDeletesDocs', async () => {

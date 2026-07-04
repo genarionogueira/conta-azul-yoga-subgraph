@@ -42,10 +42,10 @@ function createConnectionDoc(overrides: Record<string, unknown> = {}) {
 }
 
 const mockEnqueueStoreReconcileJob = vi.hoisted(() =>
-  vi.fn().mockResolvedValue({ jobId: 'job-test', streamId: '1-0' })
+  vi.fn().mockResolvedValue({ jobId: 'job-test', workflowId: '1-0' })
 )
 const mockEnqueueStoreDisconnectJob = vi.hoisted(() =>
-  vi.fn().mockResolvedValue({ jobId: 'disconnect-job', streamId: '2-0' })
+  vi.fn().mockResolvedValue({ jobId: 'disconnect-job', workflowId: '2-0' })
 )
 
 vi.mock('../../src/lib/redis/create-redis-client.js', () => ({
@@ -92,13 +92,14 @@ describe('ConnectionService', () => {
     connectionRepository = {
       upsert: vi.fn(),
       upsertActiveName: vi.fn(),
+      upsertActiveNameByConnectionId: vi.fn().mockResolvedValue(createConnectionDoc()),
       delete: vi.fn(),
       create: vi.fn().mockImplementation(async (_tenantId, storeId, _cnpj, name) =>
         createConnectionDoc({ storeId, name: name ?? storeId })
       ),
       findByContaAzulAccountId: vi.fn().mockResolvedValue(null),
       findActiveByStoreId: vi.fn().mockResolvedValue(createConnectionDoc()),
-      findByConnectionId: vi.fn(),
+      findByConnectionId: vi.fn().mockResolvedValue(createConnectionDoc()),
       hasSyncedData: vi.fn().mockResolvedValue(false),
       listByTenant: vi.fn().mockResolvedValue([]),
       findOne: vi.fn(),
@@ -113,10 +114,10 @@ describe('ConnectionService', () => {
       connectionRepository,
     })
     vi.stubGlobal('fetch', vi.fn())
-    mockEnqueueStoreReconcileJob.mockResolvedValue({ jobId: 'job-test', streamId: '1-0' })
+    mockEnqueueStoreReconcileJob.mockResolvedValue({ jobId: 'job-test', workflowId: '1-0' })
     mockEnqueueStoreDisconnectJob.mockResolvedValue({
       jobId: 'disconnect-job',
-      streamId: '2-0',
+      workflowId: '2-0',
     })
   })
 
@@ -325,6 +326,32 @@ describe('ConnectionService', () => {
     expect(mockEnqueueStoreDisconnectJob).not.toHaveBeenCalled()
   })
 
+  it('GivenDisconnectedConnection_WhenRemoveDisconnected_ThenDeletesRegistryRow', async () => {
+    vi.mocked(connectionRepository.findOne).mockResolvedValue(
+      createConnectionDoc({ status: 'DISCONNECTED', disconnectedAt: new Date() })
+    )
+
+    const result = await service.removeDisconnected(TEST_TENANT_ID, 'store-1')
+
+    expect(result).toEqual({
+      success: true,
+      storeId: 'store-1',
+      jobId: null,
+      error: null,
+    })
+    expect(connectionRepository.delete).toHaveBeenCalledWith(TEST_TENANT_ID, 'store-1')
+  })
+
+  it('GivenActiveConnection_WhenRemoveDisconnected_ThenReturnsError', async () => {
+    vi.mocked(connectionRepository.findOne).mockResolvedValue(createConnectionDoc())
+
+    const result = await service.removeDisconnected(TEST_TENANT_ID, 'store-1')
+
+    expect(result.success).toBe(false)
+    expect(result.error).toContain('Disconnect the store')
+    expect(connectionRepository.delete).not.toHaveBeenCalled()
+  })
+
   it('GivenMongoWithToken_WhenListConnections_ThenReturnsNamedRows', async () => {
     vi.mocked(tokenStore.getToken).mockResolvedValue({
       access_token: 'access',
@@ -342,7 +369,6 @@ describe('ConnectionService', () => {
       {
         connectionId: 'conn-1',
         storeId: 'store-1',
-        id: 'store-1',
         name: 'Butantã',
         status: 'ACTIVE',
         connectedAt: '2026-06-27T19:00:00.000Z',
@@ -367,7 +393,7 @@ describe('ConnectionService', () => {
 
     expect(rows).toEqual([
       expect.objectContaining({
-        id: 'orphan-store',
+        storeId: 'orphan-store',
         status: 'DISCONNECTED',
         isConnected: false,
       }),
@@ -376,80 +402,95 @@ describe('ConnectionService', () => {
   })
 
   it('GivenConnectedStore_WhenUpdateConnection_ThenUpsertsName', async () => {
-    vi.mocked(tokenStore.getToken).mockResolvedValue({
-      access_token: 'access',
-      refresh_token: 'refresh',
-      expires_at: Date.now() + 3600_000,
-      connected_at: Date.now(),
-    })
-
-    const result = await service.updateConnection(TEST_TENANT_ID, 'store-1', 'Renamed Store')
+    const result = await service.updateConnection(TEST_TENANT_ID, 'conn-1', 'Renamed Store')
 
     expect(result).toEqual({
       success: true,
-      id: 'store-1',
+      connectionId: 'conn-1',
       name: 'Renamed Store',
       error: null,
     })
-    expect(connectionRepository.upsertActiveName).toHaveBeenCalledWith(
+    expect(connectionRepository.upsertActiveNameByConnectionId).toHaveBeenCalledWith(
       TEST_TENANT_ID,
-      'store-1',
+      'conn-1',
       'Renamed Store'
     )
   })
 
   it('GivenEmptyName_WhenUpdateConnection_ThenUpsertsIdAsName', async () => {
-    vi.mocked(tokenStore.getToken).mockResolvedValue({
-      access_token: 'access',
-      refresh_token: 'refresh',
-      expires_at: Date.now() + 3600_000,
-      connected_at: Date.now(),
-    })
-
-    const result = await service.updateConnection(TEST_TENANT_ID, 'store-1', '')
+    const result = await service.updateConnection(TEST_TENANT_ID, 'conn-1', '')
 
     expect(result).toEqual({
       success: true,
-      id: 'store-1',
+      connectionId: 'conn-1',
       name: 'store-1',
       error: null,
     })
-    expect(connectionRepository.upsertActiveName).toHaveBeenCalledWith(TEST_TENANT_ID, 'store-1', '')
+    expect(connectionRepository.upsertActiveNameByConnectionId).toHaveBeenCalledWith(
+      TEST_TENANT_ID,
+      'conn-1',
+      ''
+    )
   })
 
   it('GivenWhitespaceOnlyName_WhenUpdateConnection_ThenUpsertsIdAsName', async () => {
-    vi.mocked(tokenStore.getToken).mockResolvedValue({
-      access_token: 'access',
-      refresh_token: 'refresh',
-      expires_at: Date.now() + 3600_000,
-      connected_at: Date.now(),
-    })
-
-    const result = await service.updateConnection(TEST_TENANT_ID, 'store-1', '   ')
+    const result = await service.updateConnection(TEST_TENANT_ID, 'conn-1', '   ')
 
     expect(result).toEqual({
       success: true,
-      id: 'store-1',
+      connectionId: 'conn-1',
       name: 'store-1',
       error: null,
     })
   })
 
-  it('GivenNoToken_WhenUpdateConnection_ThenSuccessFalse', async () => {
-    vi.mocked(tokenStore.getToken).mockResolvedValue(null)
+  it('GivenDisconnected_WhenUpdateConnection_ThenSuccessFalse', async () => {
+    vi.mocked(connectionRepository.findByConnectionId).mockResolvedValue(
+      createConnectionDoc({
+        status: 'DISCONNECTED',
+        disconnectedAt: new Date('2026-06-28T10:00:00.000Z'),
+      })
+    )
 
-    const result = await service.updateConnection(TEST_TENANT_ID, 'store-1', 'Renamed')
+    const result = await service.updateConnection(TEST_TENANT_ID, 'conn-1', 'Renamed')
 
     expect(result.success).toBe(false)
+    expect(result.connectionId).toBe('conn-1')
     expect(result.name).toBeNull()
-    expect(result.error).toContain('not connected')
-    expect(connectionRepository.upsertActiveName).not.toHaveBeenCalled()
+    expect(result.error?.toLowerCase()).toMatch(/not active|disconnected/)
+    expect(connectionRepository.upsertActiveNameByConnectionId).not.toHaveBeenCalled()
   })
 
-  it('GivenInvalidStoreId_WhenUpdateConnection_ThenThrows', async () => {
-    await expect(
-      service.updateConnection(TEST_TENANT_ID, 'bad id!', 'Renamed')
-    ).rejects.toThrow('Invalid storeId')
+  it('GivenMissingConnection_WhenUpdateConnection_ThenSuccessFalse', async () => {
+    vi.mocked(connectionRepository.findByConnectionId).mockResolvedValue(null)
+
+    const result = await service.updateConnection(TEST_TENANT_ID, 'missing-conn', 'Renamed')
+
+    expect(result.success).toBe(false)
+    expect(result.connectionId).toBe('missing-conn')
+    expect(result.name).toBeNull()
+    expect(result.error).toContain('not found')
+    expect(connectionRepository.upsertActiveNameByConnectionId).not.toHaveBeenCalled()
+  })
+
+  it('GivenStoreIdRenamed_WhenUpdateConnectionByConnectionId_ThenSucceeds', async () => {
+    vi.mocked(connectionRepository.findByConnectionId).mockResolvedValue(
+      createConnectionDoc({ storeId: 'store-renamed', name: 'Old Label' })
+    )
+
+    const result = await service.updateConnection(TEST_TENANT_ID, 'conn-1', 'New Label')
+
+    expect(result).toEqual({
+      success: true,
+      connectionId: 'conn-1',
+      name: 'New Label',
+      error: null,
+    })
+    expect(connectionRepository.upsertActiveNameByConnectionId).toHaveBeenCalledWith(
+      TEST_TENANT_ID,
+      'conn-1',
+      'New Label'
+    )
   })
 
   it('GivenDisconnectedMongoRow_WhenListConnections_ThenReturnsWithoutToken', async () => {
@@ -466,7 +507,7 @@ describe('ConnectionService', () => {
 
     expect(rows[0]).toEqual(
       expect.objectContaining({
-        id: 'legacy-store',
+        storeId: 'legacy-store',
         isConnected: false,
         status: 'DISCONNECTED',
       })

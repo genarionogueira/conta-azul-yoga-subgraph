@@ -10,10 +10,19 @@ import { workerEventsBufferSize } from './types.js'
 
 export type { WorkerSyncEventRecord } from './types.js'
 export {
+  isSyncProgressStreamType,
+  parseStoreSyncProgressEvent,
   parseWorkerSyncEvent,
+  toGraphqlStoreSyncProgressEvent,
+  toGraphqlSyncProgressEventType,
   toGraphqlWorkerSyncEventType,
   workerEventStreamKey,
   workerEventsEnabled,
+} from './types.js'
+export type {
+  MonthSyncProgressPayload,
+  StoreSyncProgressEventPayload,
+  SyncProgressEventType,
 } from './types.js'
 
 let sharedBuffer: WorkerSyncEventBuffer | null = null

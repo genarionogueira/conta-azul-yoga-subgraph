@@ -1,13 +1,53 @@
 import type { Db } from 'mongodb'
 
+export class ReconcileScopeError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ReconcileScopeError'
+  }
+}
+
+export type ReconcileScope = {
+  saleId?: string
+  connectionId?: string
+  isFullView?: boolean
+}
+
+export type ReconcileOptions = {
+  requireFullView?: boolean
+}
+
+function assertFullViewScope(
+  collectionName: string,
+  scope: ReconcileScope | undefined,
+  opts: ReconcileOptions | undefined
+): void {
+  const requireFullView = opts?.requireFullView ?? collectionName === 'sales'
+  if (!requireFullView) {
+    return
+  }
+  if (scope?.saleId) {
+    return
+  }
+  if (scope?.isFullView) {
+    return
+  }
+  throw new ReconcileScopeError(
+    'RECONCILE requires full-view scope for store-wide collections'
+  )
+}
+
 export async function reconcileDocuments(
   db: Db,
   collectionName: string,
   tenantId: string,
   storeId: string,
   documents: Record<string, unknown>[],
-  scope?: { saleId?: string }
+  scope?: ReconcileScope,
+  opts?: ReconcileOptions
 ): Promise<{ synced: number; deleted: number; errors: string[] }> {
+  assertFullViewScope(collectionName, scope, opts)
+
   const col = db.collection(collectionName)
 
   const listFilter: Record<string, unknown> = { tenantId, storeId }

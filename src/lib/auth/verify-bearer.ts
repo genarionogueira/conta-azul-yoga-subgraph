@@ -79,28 +79,6 @@ async function verifyZitadelToken(
   return payload
 }
 
-async function verifyKeycloakToken(
-  token: string,
-  settings: AuthSettings
-): Promise<JWTPayload> {
-  const issuer = settings.keycloakIssuer
-  if (!issuer) {
-    throw new BearerAuthError('Keycloak auth is not configured')
-  }
-
-  const verifyOptions: Parameters<typeof jwtVerify>[2] = {
-    ...baseVerifyOptions(),
-    issuer,
-  }
-  if (settings.keycloakAudience) {
-    verifyOptions.audience = settings.keycloakAudience
-  }
-
-  const jwksUrl = `${issuer}/protocol/openid-connect/certs`
-  const { payload } = await jwtVerify(token, getJwks(jwksUrl), verifyOptions)
-  return payload
-}
-
 async function verifyHs256Token(
   token: string,
   settings: AuthSettings
@@ -130,14 +108,6 @@ export async function verifyBearerToken(
       return await verifyZitadelToken(token, settings)
     } catch (error) {
       errors.push(error instanceof Error ? error.message : 'Zitadel validation failed')
-    }
-  }
-
-  if (settings.keycloakEnabled && settings.keycloakIssuer) {
-    try {
-      return await verifyKeycloakToken(token, settings)
-    } catch (error) {
-      errors.push(error instanceof Error ? error.message : 'Keycloak validation failed')
     }
   }
 

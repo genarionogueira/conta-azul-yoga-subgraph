@@ -17,6 +17,8 @@ function comparisonExpForScalar(scalar: ScalarType): string {
       return 'FloatComparisonExp'
     case 'Boolean':
       return 'BooleanComparisonExp'
+    case 'Date':
+      return 'DateComparisonExp'
     default:
       return 'StringComparisonExp'
   }
@@ -77,6 +79,7 @@ function buildQueryExtensions(entity: EntityDef): string {
     order_by: [${entity.name}_order_by!]
     distinct_on: [${entity.name}_select_column!]
     first: Int
+    offset: Int
     after: String
     last: Int
     before: String

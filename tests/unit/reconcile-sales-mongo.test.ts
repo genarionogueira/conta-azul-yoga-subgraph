@@ -35,7 +35,9 @@ describe('reconcileSalesToMongo', () => {
       'sales',
       'tenant-1',
       'store-1',
-      [{ id: 'sale-1', tipo: 'VENDA', numero: 1001 }]
+      [{ id: 'sale-1', tipo: 'VENDA', numero: 1001 }],
+      undefined,
+      { isFullView: true }
     )
 
     expect(result.synced).toBe(1)
@@ -68,7 +70,9 @@ describe('reconcileSalesToMongo', () => {
       'sales',
       'tenant-1',
       'store-1',
-      [{ id: 'sale-1', tipo: 'VENDA', numero: 1001 }]
+      [{ id: 'sale-1', tipo: 'VENDA', numero: 1001 }],
+      undefined,
+      { isFullView: true }
     )
 
     expect(result.synced).toBe(0)
@@ -95,14 +99,131 @@ describe('reconcileSalesToMongo', () => {
       'sales',
       'tenant-1',
       'store-1',
-      [{ id: 'sale-1', tipo: 'ORCAMENTO', numero: 1001 }]
+      [{ id: 'sale-1', tipo: 'ORCAMENTO', numero: 1001 }],
+      undefined,
+      { isFullView: true }
     )
 
     expect(result.synced).toBe(1)
     expect(collection.updateOne).toHaveBeenCalled()
   })
 
-  it('GivenStaleItems_WhenReconcile_ThenDeletesMissing', async () => {
+  it('GivenReconcileWithoutFullViewScope_WhenSales_ThenUpsertsWithoutDeleting', async () => {
+    collection.find.mockReturnValue({
+      limit: () => ({
+        toArray: async () => [
+          {
+            id: 'old',
+            tipo: 'VENDA',
+            tenantId: 'tenant-1',
+            storeId: 'store-1',
+          },
+        ],
+      }),
+    })
+
+    const result = await reconcileSalesToMongo(
+      db,
+      'sales',
+      'tenant-1',
+      'store-1',
+      [{ id: 'sale-1', tipo: 'VENDA', numero: 1001 }]
+    )
+
+    expect(result.deleted).toBe(0)
+    expect(collection.deleteMany).not.toHaveBeenCalled()
+    expect(result.synced).toBe(1)
+  })
+
+  it('GivenNewItemWithTotalFaturado_WhenReconcile_ThenPersistsTotalFaturado', async () => {
+    collection.find.mockReturnValue({
+      limit: () => ({
+        toArray: async () => [],
+      }),
+    })
+
+    await reconcileSalesToMongo(
+      db,
+      'sales',
+      'tenant-1',
+      'store-1',
+      [{ id: 'sale-1', numero: 1001, totalFaturado: 1675 }],
+      undefined,
+      { isFullView: true }
+    )
+
+    expect(collection.insertOne).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'sale-1',
+        totalFaturado: 1675,
+      })
+    )
+  })
+
+  it('GivenChangedTotalFaturado_WhenReconcile_ThenUpdatesDocument', async () => {
+    collection.find.mockReturnValue({
+      limit: () => ({
+        toArray: async () => [
+          {
+            id: 'sale-1',
+            numero: 1001,
+            totalFaturado: 1850,
+            tenantId: 'tenant-1',
+            storeId: 'store-1',
+          },
+        ],
+      }),
+    })
+
+    const result = await reconcileSalesToMongo(
+      db,
+      'sales',
+      'tenant-1',
+      'store-1',
+      [{ id: 'sale-1', numero: 1001, totalFaturado: 1675 }],
+      undefined,
+      { isFullView: true }
+    )
+
+    expect(result.synced).toBe(1)
+    expect(collection.updateOne).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        $set: expect.objectContaining({ totalFaturado: 1675 }),
+      })
+    )
+  })
+
+  it('GivenEqualTotalFaturado_WhenReconcile_ThenSkipsUpdate', async () => {
+    collection.find.mockReturnValue({
+      limit: () => ({
+        toArray: async () => [
+          {
+            id: 'sale-1',
+            numero: 1001,
+            totalFaturado: 1675,
+            tenantId: 'tenant-1',
+            storeId: 'store-1',
+          },
+        ],
+      }),
+    })
+
+    const result = await reconcileSalesToMongo(
+      db,
+      'sales',
+      'tenant-1',
+      'store-1',
+      [{ id: 'sale-1', numero: 1001, totalFaturado: 1675 }],
+      undefined,
+      { isFullView: true }
+    )
+
+    expect(result.synced).toBe(0)
+    expect(collection.updateOne).not.toHaveBeenCalled()
+  })
+
+  it('GivenStaleItems_WhenFullViewReconcile_ThenDeletesMissing', async () => {
     collection.find.mockReturnValue({
       limit: () => ({
         toArray: async () => [
@@ -122,7 +243,9 @@ describe('reconcileSalesToMongo', () => {
       'sales',
       'tenant-1',
       'store-1',
-      []
+      [],
+      undefined,
+      { isFullView: true }
     )
 
     expect(result.deleted).toBe(1)

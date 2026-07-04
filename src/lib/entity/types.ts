@@ -1,4 +1,4 @@
-export type ScalarType = 'ID' | 'String' | 'Int' | 'Float' | 'Boolean'
+export type ScalarType = 'ID' | 'String' | 'Int' | 'Float' | 'Boolean' | 'Date'
 
 export interface EntityField {
   name: string

@@ -143,3 +143,140 @@ export function workerEventsBufferSize(): number {
   if (!Number.isFinite(parsed) || parsed < 1) return 100
   return Math.min(parsed, 500)
 }
+
+export type SyncProgressEventType =
+  | 'SYNC_JOB_STARTED'
+  | 'SYNC_JOB_PROGRESS'
+  | 'SYNC_JOB_COMPLETED'
+  | 'SYNC_JOB_FAILED'
+
+export interface MonthSyncProgressPayload {
+  monthKey: string
+  label: string
+  dataInicio: string
+  dataFim: string
+  sales: number
+  saleItems: number
+  saleItemsCompleted: number
+  saleItemsTotal: number
+  status: string
+}
+
+export interface StoreSyncProgressEventPayload {
+  jobId: string
+  tenantId: string
+  storeId: string
+  type: SyncProgressEventType
+  phase: string
+  status: string
+  percentage: number
+  categories?: number | null
+  vendedores?: number | null
+  months: MonthSyncProgressPayload[]
+  errorMessage?: string | null
+  at: string
+}
+
+export function isSyncProgressStreamType(type: string): boolean {
+  return type.startsWith('sync.progress.')
+}
+
+export function parseStoreSyncProgressEvent(payload: string): StoreSyncProgressEventPayload | null {
+  try {
+    const data = JSON.parse(payload) as Record<string, unknown>
+    const typeRaw = data.type
+    const tenantId = data.tenantId
+    const jobId = data.jobId
+    const storeId = data.storeId
+    if (
+      typeof typeRaw !== 'string' ||
+      !isSyncProgressStreamType(typeRaw) ||
+      typeof tenantId !== 'string' ||
+      typeof jobId !== 'string' ||
+      typeof storeId !== 'string'
+    ) {
+      return null
+    }
+
+    const monthsRaw = data.months
+    const months: MonthSyncProgressPayload[] = []
+    if (Array.isArray(monthsRaw)) {
+      for (const entry of monthsRaw) {
+        if (!entry || typeof entry !== 'object') continue
+        const month = entry as Record<string, unknown>
+        const monthKey = month.monthKey
+        if (typeof monthKey !== 'string') continue
+        months.push({
+          monthKey,
+          label: typeof month.label === 'string' ? month.label : monthKey,
+          dataInicio: typeof month.dataInicio === 'string' ? month.dataInicio : '',
+          dataFim: typeof month.dataFim === 'string' ? month.dataFim : '',
+          sales: optionalNumber(month.sales) ?? 0,
+          saleItems: optionalNumber(month.saleItems) ?? 0,
+          saleItemsCompleted: optionalNumber(month.saleItemsCompleted) ?? 0,
+          saleItemsTotal: optionalNumber(month.saleItemsTotal) ?? 0,
+          status: typeof month.status === 'string' ? month.status : 'RUNNING',
+        })
+      }
+    }
+
+    return {
+      jobId,
+      tenantId,
+      storeId,
+      type: toGraphqlSyncProgressEventType(typeRaw),
+      phase: typeof data.phase === 'string' ? data.phase : 'BACKFILL',
+      status: typeof data.status === 'string' ? data.status : 'RUNNING',
+      percentage: Math.min(100, Math.max(0, Math.round(optionalNumber(data.percentage) ?? 0))),
+      categories: optionalNumber(data.categories),
+      vendedores: optionalNumber(data.vendedores),
+      months,
+      errorMessage: optionalString(data.errorMessage),
+      at: typeof data.at === 'string' ? data.at : new Date().toISOString(),
+    }
+  } catch {
+    return null
+  }
+}
+
+export function toGraphqlSyncProgressEventType(type: string): SyncProgressEventType {
+  switch (type) {
+    case 'sync.progress.started':
+      return 'SYNC_JOB_STARTED'
+    case 'sync.progress.completed':
+      return 'SYNC_JOB_COMPLETED'
+    case 'sync.progress.failed':
+      return 'SYNC_JOB_FAILED'
+    default:
+      return 'SYNC_JOB_PROGRESS'
+  }
+}
+
+export function toGraphqlStoreSyncProgressEvent(
+  event: StoreSyncProgressEventPayload
+): Record<string, unknown> {
+  return {
+    jobId: event.jobId,
+    tenantId: event.tenantId,
+    storeId: event.storeId,
+    type: event.type,
+    phase: event.phase,
+    status: event.status,
+    percentage: event.percentage,
+    categories: event.categories ?? null,
+    vendedores: event.vendedores ?? null,
+    months: event.months.map((month) => ({
+      monthKey: month.monthKey,
+      label: month.label,
+      dataInicio: month.dataInicio,
+      dataFim: month.dataFim,
+      sales: month.sales,
+      saleItems: month.saleItems,
+      saleItemsCompleted: month.saleItemsCompleted,
+      saleItemsTotal: month.saleItemsTotal,
+      status: month.status,
+    })),
+    errorMessage: event.errorMessage ?? null,
+    at: event.at,
+  }
+}

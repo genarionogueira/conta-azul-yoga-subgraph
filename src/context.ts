@@ -8,6 +8,7 @@ import { connectionService, tenantTokenStore } from './lib/credentials/index.js'
 import { extractStoreId } from './lib/extract-store-id.js'
 import { extractUserContext } from './lib/auth/user-context.js'
 import { TenantTokenStore, type ContaAzulToken } from './lib/token-resolver.js'
+import type { SaleValorTotalBatcher } from './lib/sales/sale-valor-total-batcher.js'
 
 export interface AppContext {
   tenantId: string
@@ -16,6 +17,7 @@ export interface AppContext {
   roles: string[]
   storeId: string | undefined
   contaAzulClient: ContaAzulClient | undefined
+  saleValorTotalBatcher?: SaleValorTotalBatcher
 }
 
 export function getTokenStore(): TenantTokenStore {

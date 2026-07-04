@@ -57,7 +57,11 @@ describe('reportStoreSyncProgress', () => {
       },
       context
     )
-    expect(mockUpsertProgress).toHaveBeenCalled()
+    expect(mockUpsertProgress).toHaveBeenCalledWith(
+      expect.objectContaining({
+        percentageOverride: 40,
+      }),
+    )
     expect(mockAppend).toHaveBeenCalledWith('job-1', expect.any(Object))
   })
 })

@@ -1,6 +1,7 @@
 import { AuthConfig, AuthConfigError } from '../auth-config.js'
 import { buildAuthorizationUrl, exchangeAuthorizationCode } from '../conta-azul-oauth.js'
 import { createContaAzulClient, fetchConnectedAccount, type ContaAzulClient } from '../conta-azul-client.js'
+import { createLimitedContaAzulClient } from '../conta-azul-api/client-factory.js'
 import type { ConnectionRepository } from '../connections/connection-repository.js'
 import type { ConnectionListItem } from '../connections/types.js'
 import { resolveStoreId } from '../connections/types.js'
@@ -14,6 +15,20 @@ import {
   type ConnectedStoreRecord,
   type ContaAzulToken,
 } from './tenant-token-store.js'
+import {
+  emitConnectionByConnectionId,
+  emitConnectionSnapshot,
+} from './connection-events/emit.js'
+import { publishConnectionRemoved } from './connection-events/index.js'
+
+let sharedCommandRedis: ReturnType<typeof createRedisClient> | undefined
+
+function getSharedCommandRedis(): ReturnType<typeof createRedisClient> {
+  if (!sharedCommandRedis) {
+    sharedCommandRedis = createRedisClient(process.env.REDIS_URL, 'command')
+  }
+  return sharedCommandRedis
+}
 
 export type StartConnectResult = { storeId: string; url: string; state: string }
 
@@ -46,6 +61,18 @@ function auditActor(claims?: Record<string, unknown>): string {
 
 export class ConnectionService {
   constructor(private readonly deps: ConnectionServiceDeps) {}
+
+  private async publishConnection(storeId: string, tenantId: string, removed = false) {
+    await emitConnectionSnapshot(
+      {
+        connectionRepository: this.deps.connectionRepository,
+        tokenStore: this.deps.tokenStore,
+      },
+      tenantId,
+      storeId,
+      removed
+    )
+  }
 
   async startConnect(
     tenantId: string,
@@ -179,6 +206,55 @@ export class ConnectionService {
     )
   }
 
+  async removeDisconnected(
+    tenantId: string,
+    storeId: string
+  ): Promise<{
+    success: boolean
+    storeId: string
+    jobId: string | null
+    error: string | null
+  }> {
+    const validStoreId = validateStoreId(storeId)
+    const conn = await this.deps.connectionRepository.findOne(tenantId, validStoreId)
+    if (!conn) {
+      return {
+        success: false,
+        storeId: validStoreId,
+        jobId: null,
+        error: 'Connection not found',
+      }
+    }
+    if (conn.status !== 'DISCONNECTED') {
+      return {
+        success: false,
+        storeId: validStoreId,
+        jobId: null,
+        error: 'Disconnect the store before removing it from credentials',
+      }
+    }
+
+    const resolvedStoreId = resolveStoreId(conn)
+    const snapshot: ConnectionListItem = {
+      connectionId: conn.connectionId,
+      storeId: resolvedStoreId,
+      name: conn.name,
+      status: conn.status,
+      connectedAt: conn.connectedAt?.toISOString() ?? null,
+      disconnectedAt: conn.disconnectedAt?.toISOString() ?? null,
+      isConnected: false,
+    }
+
+    await this.deps.connectionRepository.delete(tenantId, validStoreId)
+    publishConnectionRemoved(tenantId, snapshot)
+    return {
+      success: true,
+      storeId: validStoreId,
+      jobId: null,
+      error: null,
+    }
+  }
+
   async disconnect(
     tenantId: string,
     storeId: string,
@@ -230,26 +306,53 @@ export class ConnectionService {
 
   async updateConnection(
     tenantId: string,
-    id: string,
+    connectionId: string,
     name: string
-  ): Promise<{ success: boolean; id: string; name: string | null; error: string | null }> {
-    const validStoreId = validateStoreId(id)
-    const token = await this.deps.tokenStore.getToken(tenantId, validStoreId)
-    if (!token) {
+  ): Promise<{
+    success: boolean
+    connectionId: string
+    name: string | null
+    error: string | null
+  }> {
+    const conn = await this.deps.connectionRepository.findByConnectionId(tenantId, connectionId)
+    if (!conn) {
       return {
         success: false,
-        id: validStoreId,
+        connectionId,
         name: null,
-        error: `Store ${validStoreId} is not connected`,
+        error: 'Connection not found',
       }
     }
 
-    const displayName = name.trim() || validStoreId
-    await this.deps.connectionRepository.upsertActiveName(tenantId, validStoreId, name)
+    if (conn.status !== 'ACTIVE') {
+      return {
+        success: false,
+        connectionId,
+        name: null,
+        error: 'Connection is not active',
+      }
+    }
+
+    const storeId = resolveStoreId(conn)
+    const displayName = name.trim() || storeId
+    await this.deps.connectionRepository.upsertActiveNameByConnectionId(
+      tenantId,
+      connectionId,
+      name
+    )
+
+    await emitConnectionByConnectionId(
+      {
+        connectionRepository: this.deps.connectionRepository,
+        tokenStore: this.deps.tokenStore,
+      },
+      tenantId,
+      connectionId
+    )
 
     return {
       success: true,
-      id: validStoreId,
+      connectionId,
       name: displayName,
       error: null,
     }
@@ -301,6 +404,15 @@ export class ConnectionService {
     await this.deps.tokenStore.deleteConnection(tenantId, connectionId, oldStoreId)
     await this.deps.tokenStore.saveConnection(tenantId, connectionId, validStoreId, token)
 
+    await emitConnectionByConnectionId(
+      {
+        connectionRepository: this.deps.connectionRepository,
+        tokenStore: this.deps.tokenStore,
+      },
+      tenantId,
+      connectionId
+    )
+
     return {
       success: true,
       connectionId,
@@ -323,7 +435,6 @@ export class ConnectionService {
       results.push({
         connectionId: doc.connectionId,
         storeId,
-        id: storeId,
         name: doc.name,
         status: doc.status,
         connectedAt: doc.connectedAt?.toISOString() ?? null,
@@ -376,7 +487,12 @@ export class ConnectionService {
   ): Promise<ContaAzulClient | undefined> {
     try {
       const token = await this.deps.tokenStore.ensureFreshToken(tenantId, storeId)
-      return createContaAzulClient(token.access_token)
+      return createLimitedContaAzulClient(
+        getSharedCommandRedis(),
+        token.access_token,
+        tenantId,
+        storeId
+      )
     } catch {
       return undefined
     }
@@ -484,13 +600,38 @@ export class ConnectionService {
       )
 
       const redis = createRedisClient(process.env.REDIS_URL, 'command')
-      const { jobId } = await enqueueStoreReconcileJob(redis, {
-        tenantId,
-        storeId,
-        trigger: 'connect',
-        mode: reconcileMode,
-        connectionId,
-      })
+      let jobId: string
+      if (reconcileMode === 'BACKFILL') {
+        const recentResult = await enqueueStoreReconcileJob(redis, {
+          tenantId,
+          storeId,
+          trigger: 'connect',
+          mode: 'RECENT',
+          connectionId,
+        })
+        jobId = recentResult.jobId
+        const backfillResult = await enqueueStoreReconcileJob(redis, {
+          tenantId,
+          storeId,
+          trigger: 'connect',
+          mode: 'BACKFILL',
+          connectionId,
+        })
+        if (!backfillResult.enqueued) {
+          console.warn(
+            `[credentials] BACKFILL skipped tenant=${tenantId} store=${storeId} (active workflow)`
+          )
+        }
+      } else {
+        const result = await enqueueStoreReconcileJob(redis, {
+          tenantId,
+          storeId,
+          trigger: 'connect',
+          mode: reconcileMode,
+          connectionId,
+        })
+        jobId = result.jobId
+      }
       await redis.quit()
 
       if (state) {
@@ -507,6 +648,8 @@ export class ConnectionService {
           )
         }
       }
+
+      await this.publishConnection(storeId, tenantId)
 
       return { success: true, storeId, jobId, returnUrl }
     } catch (err) {

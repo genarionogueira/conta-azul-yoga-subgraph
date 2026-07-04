@@ -108,7 +108,7 @@ describe('E2E: connections registry', () => {
   const CONNECTIONS_STORE_ID = 'store-conn-name'
   const DISCONNECT_REGISTRY_STORE_ID = 'store-conn-disconnect'
   const CONNECTIONS_QUERY =
-    '{ connections { id name isConnected connectedAt } }'
+    '{ connections { connectionId storeId name isConnected connectedAt } }'
 
   it('GivenSetupConnectionWithName_WhenQueryConnections_ThenReturnsIdAndName', async () => {
     await disconnectStoreFully(AUTH_STORE_ID)
@@ -148,17 +148,18 @@ describe('E2E: connections registry', () => {
     const connections = (
       listRes.data as {
         connections: Array<{
-          id: string
+          connectionId: string
+          storeId: string
           name: string
           isConnected: boolean
           connectedAt: string | null
         }>
       }
     ).connections
-    const match = connections.find((row) => row.id === CONNECTIONS_STORE_ID)
+    const match = connections.find((row) => row.storeId === CONNECTIONS_STORE_ID)
     expect(match).toEqual(
       expect.objectContaining({
-        id: CONNECTIONS_STORE_ID,
+        storeId: CONNECTIONS_STORE_ID,
         name: 'Butantã',
         isConnected: true,
       })
@@ -191,11 +192,23 @@ describe('E2E: connections registry', () => {
     )
     expect(setupRes.errors).toBeUndefined()
 
+    const listBeforeRename = await gqlRaw(
+      `{ connections { connectionId storeId name } }`
+    )
+    expect(listBeforeRename.errors).toBeUndefined()
+    const connectedRow = (
+      listBeforeRename.data as {
+        connections: Array<{ connectionId: string; storeId: string; name: string }>
+      }
+    ).connections.find((row) => row.storeId === RENAME_STORE_ID)
+    expect(connectedRow).toBeDefined()
+    const connectionId = connectedRow!.connectionId
+
     const renameRes = await gqlRaw(
       `mutation {
-        updateConnection(id: "${RENAME_STORE_ID}", name: "Renamed Store") {
+        updateConnection(connectionId: "${connectionId}", name: "Renamed Store") {
           success
-          id
+          connectionId
           name
           error
         }
@@ -206,14 +219,14 @@ describe('E2E: connections registry', () => {
       renameRes.data as {
         updateConnection: {
           success: boolean
-          id: string
+          connectionId: string
           name: string | null
           error: string | null
         }
       }
     ).updateConnection
     expect(rename.success).toBe(true)
-    expect(rename.id).toBe(RENAME_STORE_ID)
+    expect(rename.connectionId).toBe(connectionId)
     expect(rename.name).toBe('Renamed Store')
     expect(rename.error).toBeNull()
 
@@ -221,10 +234,10 @@ describe('E2E: connections registry', () => {
     expect(listRes.errors).toBeUndefined()
     const connections = (
       listRes.data as {
-        connections: Array<{ id: string; name: string }>
+        connections: Array<{ storeId: string; name: string }>
       }
     ).connections
-    const match = connections.find((row) => row.id === RENAME_STORE_ID)
+    const match = connections.find((row) => row.storeId === RENAME_STORE_ID)
     expect(match?.name).toBe('Renamed Store')
   })
 
@@ -268,15 +281,15 @@ describe('E2E: connections registry', () => {
     await waitForStoreSyncJobComplete(disconnect.jobId)
 
     const listRes = await gqlRaw(
-      `{ connections { id status isConnected } }`
+      `{ connections { storeId status isConnected } }`
     )
     expect(listRes.errors).toBeUndefined()
     const connections = (
       listRes.data as {
-        connections: Array<{ id: string; status: string; isConnected: boolean }>
+        connections: Array<{ storeId: string; status: string; isConnected: boolean }>
       }
     ).connections
-    const row = connections.find((r) => r.id === DISCONNECT_REGISTRY_STORE_ID)
+    const row = connections.find((r) => r.storeId === DISCONNECT_REGISTRY_STORE_ID)
     expect(row).toBeTruthy()
     expect(row?.status).toBe('DISCONNECTED')
     expect(row?.isConnected).toBe(false)
@@ -287,9 +300,9 @@ describe('E2E: connection rename', () => {
   it('GivenNotConnected_WhenUpdateConnection_ThenSuccessFalse', async () => {
     const res = await gqlRaw(
       `mutation {
-        updateConnection(id: "store-never-connected", name: "Ghost") {
+        updateConnection(connectionId: "00000000-0000-4000-8000-000000000001", name: "Ghost") {
           success
-          id
+          connectionId
           name
           error
         }
@@ -300,7 +313,7 @@ describe('E2E: connection rename', () => {
       res.data as {
         updateConnection: {
           success: boolean
-          id: string
+          connectionId: string
           name: string | null
           error: string | null
         }
@@ -308,7 +321,7 @@ describe('E2E: connection rename', () => {
     ).updateConnection
     expect(result.success).toBe(false)
     expect(result.name).toBeNull()
-    expect(result.error).toContain('not connected')
+    expect(result.error?.toLowerCase()).toMatch(/not found|not active/)
   })
 })
 
@@ -408,14 +421,14 @@ describe('E2E: OAuth connect flow (continued)', () => {
     expect(remaining.length).toBeGreaterThanOrEqual(2)
 
     const connRes = await gqlRaw(
-      `{ connections { id status isConnected } }`
+      `{ connections { storeId status isConnected } }`
     )
     expect(connRes.errors).toBeUndefined()
     const row = (
       connRes.data as {
-        connections: Array<{ id: string; status: string; isConnected: boolean }>
+        connections: Array<{ storeId: string; status: string; isConnected: boolean }>
       }
-    ).connections.find((c) => c.id === AUTH_STORE_ID)
+    ).connections.find((c) => c.storeId === AUTH_STORE_ID)
     expect(row?.status).toBe('DISCONNECTED')
     expect(row?.isConnected).toBe(false)
   },

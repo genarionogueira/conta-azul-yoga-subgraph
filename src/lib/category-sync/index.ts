@@ -8,7 +8,6 @@ export type {
   SyncResult,
   StorePollResult,
   ReconcileAllResult,
-  DisconnectStoreDataResult,
 } from './types.js'
 export { serializeSyncEvent } from './sync-event-publisher.js'
 

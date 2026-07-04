@@ -1,7 +1,7 @@
 import { GraphQLError } from 'graphql'
 import type { AppContext } from '../../../../context.js'
 import { requireWorkerAuth } from '../../../../lib/auth/worker-auth.js'
-import { ContaAzulRateLimitError } from '../../../../lib/conta-azul-api/errors.js'
+import { mapRateLimitError } from '../../../../lib/conta-azul-api/map-rate-limit-error.js'
 import { createSyncEventPublisher } from '../../../../lib/category-sync/sync-event-publisher.js'
 import { getDb } from '../../../../lib/mongo/connection.js'
 import {
@@ -76,18 +76,6 @@ function mapRawSaleItem(
   }
 }
 
-function mapRateLimitError(err: unknown): never {
-  if (err instanceof ContaAzulRateLimitError) {
-    throw new GraphQLError('RATE_LIMITED', {
-      extensions: {
-        code: 'RATE_LIMITED',
-        retryAfterMs: err.retryAfterMs,
-      },
-    })
-  }
-  throw err
-}
-
 async function withPersistEvents<T extends { synced: number; deleted: number; errors?: string[] }>(
   args: {
     resource: PersistResource
@@ -153,7 +141,8 @@ export async function persistSales(
 ) {
   requireWorkerAuth(context)
   const documents = asPersistDocuments(args.documents)
-  const mode = args.mode ?? 'UPSERT'
+  const requestedMode = args.mode ?? 'UPSERT'
+  const mode: PersistMode = requestedMode === 'RECONCILE' ? 'UPSERT' : requestedMode
   const connectionId = await resolveActiveConnectionId(args.tenantId, args.storeId)
 
   const result = await withPersistEvents({

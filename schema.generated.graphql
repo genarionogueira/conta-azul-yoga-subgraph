@@ -30,19 +30,26 @@ type Query {
   contaAzulRestVendaBusca(tenantId: ID!, storeId: ID!, dataInicio: String, dataFim: String): ContaAzulRestFetchResult!
   contaAzulRestVendaItens(tenantId: ID!, storeId: ID!, saleId: ID!): ContaAzulRestFetchResult!
   contaAzulRestVendaVendedores(tenantId: ID!, storeId: ID!): ContaAzulRestFetchResult!
+  storeSyncProcess(storeId: ID!): StoreSyncProcess
+  storeSyncProcesses: [StoreSyncProcess!]!
   storeSyncJob(jobId: ID!): StoreSyncJob
-  activeStoreSyncJob(storeId: ID!): StoreSyncJob
+  activeStoreSyncJob(storeId: ID!): StoreSyncJob @deprecated(reason: "Use storeSyncProcess / storeSyncProcesses. Will be removed after web-dash migration.")
+  loadingStatus: [StoreLoadingStatus!]! @deprecated(reason: "Use storeSyncProcess / storeSyncProcesses. Will be removed after web-dash migration.")
   contaAzulSalesWatermark(tenantId: String!, storeId: String!): String
   contaAzulActiveBackfill(tenantId: String!, storeId: String!): Boolean!
+  backfillSalesWindows(tenantId: String!, storeId: String!): [SalesWindowGQL!]!
+  contaAzulStoreSyncProcess(tenantId: String!, storeId: String!): StoreSyncProcess!
   syncConnectedStores: [ConnectedStoreForSync!]!
-  contaAzulWorkerSyncEvents(storeId: ID, limit: Int = 20): WorkerSyncEventConnection!
-  contaAzulCategories(where: ContaAzulCategory_bool_exp, order_by: [ContaAzulCategory_order_by!], distinct_on: [ContaAzulCategory_select_column!], first: Int, after: String, last: Int, before: String): ContaAzulCategoryConnection!
+  contaAzulWorkerSyncEvents(storeId: ID, limit: Int = 20): WorkerSyncEventConnection! @deprecated(reason: "Use storeSyncEvents. Will be removed after web-dash migration.")
+  contaAzulCategories(where: ContaAzulCategory_bool_exp, order_by: [ContaAzulCategory_order_by!], distinct_on: [ContaAzulCategory_select_column!], first: Int, offset: Int, after: String, last: Int, before: String): ContaAzulCategoryConnection!
   contaAzulCategoriesAggregate(where: ContaAzulCategory_bool_exp, distinct_on: [ContaAzulCategory_select_column!]): ContaAzulCategory_aggregate!
-  saleItems(where: SaleItem_bool_exp, order_by: [SaleItem_order_by!], distinct_on: [SaleItem_select_column!], first: Int, after: String, last: Int, before: String): SaleItemConnection!
+  saleItems(where: SaleItem_bool_exp, order_by: [SaleItem_order_by!], distinct_on: [SaleItem_select_column!], first: Int, offset: Int, after: String, last: Int, before: String): SaleItemConnection!
   saleItemsAggregate(where: SaleItem_bool_exp, distinct_on: [SaleItem_select_column!]): SaleItem_aggregate!
-  sales(where: Sale_bool_exp, order_by: [Sale_order_by!], distinct_on: [Sale_select_column!], first: Int, after: String, last: Int, before: String): SaleConnection!
+  sales(where: Sale_bool_exp, order_by: [Sale_order_by!], distinct_on: [Sale_select_column!], first: Int, offset: Int, after: String, last: Int, before: String): SaleConnection!
   salesAggregate(where: Sale_bool_exp, distinct_on: [Sale_select_column!]): Sale_aggregate!
-  vendedores(where: Vendedor_bool_exp, order_by: [Vendedor_order_by!], distinct_on: [Vendedor_select_column!], first: Int, after: String, last: Int, before: String): VendedorConnection!
+  storeSyncEvents(where: StoreSyncEvent_bool_exp, order_by: [StoreSyncEvent_order_by!], distinct_on: [StoreSyncEvent_select_column!], first: Int, offset: Int, after: String, last: Int, before: String): StoreSyncEventConnection!
+  storeSyncEventsAggregate(where: StoreSyncEvent_bool_exp, distinct_on: [StoreSyncEvent_select_column!]): StoreSyncEvent_aggregate!
+  vendedores(where: Vendedor_bool_exp, order_by: [Vendedor_order_by!], distinct_on: [Vendedor_select_column!], first: Int, offset: Int, after: String, last: Int, before: String): VendedorConnection!
   vendedoresAggregate(where: Vendedor_bool_exp, distinct_on: [Vendedor_select_column!]): Vendedor_aggregate!
 }
 
@@ -50,7 +57,8 @@ type Mutation {
   setupConnection(storeId: ID!, code: String!, state: String!, name: String): SetupResult!
   completeOAuthCallback(code: String!, state: String!, name: String): SetupResult!
   disconnectStore(storeId: ID!): DisconnectResult!
-  updateConnection(id: ID!, name: String!): UpdateConnectionResult!
+  removeDisconnectedConnection(storeId: ID!): DisconnectResult!
+  updateConnection(connectionId: ID!, name: String!): UpdateConnectionResult!
   updateStoreId(connectionId: ID!, storeId: ID!): UpdateStoreIdResult!
   syncContaAzulCategories(storeId: ID): SyncResult!
   persistSales(tenantId: ID!, storeId: ID!, documents: [PersistDocumentInput!]!, mode: PersistMode = UPSERT, trigger: String): PersistResult!
@@ -58,20 +66,19 @@ type Mutation {
   persistVendedores(tenantId: ID!, storeId: ID!, documents: [PersistDocumentInput!]!, mode: PersistMode = UPSERT, trigger: String): PersistResult!
   fetchAndPersistSaleItems(tenantId: ID!, storeId: ID!, saleId: ID!, mode: PersistMode = RECONCILE, trigger: String): FetchAndPersistSaleItemsResult!
   syncContaAzulSales(storeId: ID): SyncResult!
+
+  """Deprecated: prefer Redis stream sync.progress.* events during rollout."""
   reportStoreSyncProgress(input: StoreSyncProgressInput!): StoreSyncJob!
   reconcileStore(storeId: String!, tenantId: String!, trigger: String): ReconcileStoreResult!
   reconcileAll(trigger: String! = "scheduled"): ReconcileAllResult!
-  disconnectStoreData(storeId: String!, tenantId: String!): DisconnectStoreDataResult!
-  deleteStoreSaleItemsPhase(tenantId: String!, storeId: String!): DeletePhaseResult!
-  deleteStoreSalesPhase(tenantId: String!, storeId: String!): DeletePhaseResult!
-  deleteStoreCategoriesPhase(tenantId: String!, storeId: String!): DeletePhaseResult!
-  deleteStoreVendedoresPhase(tenantId: String!, storeId: String!): DeletePhaseResult!
   cleanupStoreDisconnectMetadata(tenantId: String!, storeId: String!, jobId: String!): CleanupStoreDisconnectMetadataResult!
   finalizeStoreDisconnect(tenantId: String!, storeId: String!, connectionId: String): FinalizeStoreDisconnectResult!
   syncCategories(tenantId: String!, storeId: String!, trigger: String): SyncResultGQL!
-  syncSales(tenantId: String!, storeId: String!, trigger: String): SyncSalesResultGQL!
+  syncSales(tenantId: String!, storeId: String!, trigger: String, salesDepth: SalesDepth, dataInicio: String, dataFim: String): SyncSalesResultGQL!
   syncSaleItems(tenantId: String!, storeId: String!, saleId: String!, trigger: String): SyncSaleItemsResultGQL!
-  enqueueReconcileStore(tenantId: String!, storeId: String!, trigger: String, mode: SyncMode): EnqueueResult!
+  enqueueReconcileStore(tenantId: String!, storeId: String!, trigger: String, mode: SyncMode, incrementalDepth: IncrementalDepth): EnqueueResult!
+  recoverMissingSaleItems(input: RecoverMissingSaleItemsInput!): RecoverMissingSaleItemsPayload!
+  recoverFailedMonths(input: RecoverFailedMonthsInput!): RecoverFailedMonthsPayload!
 }
 
 type ContaAzulAuthConfig {
@@ -117,7 +124,6 @@ enum ContaAzulConnectionStatus {
 type ContaAzulConnection {
   connectionId: ID!
   storeId: ID!
-  id: ID!
   name: String!
   status: ContaAzulConnectionStatus!
   isConnected: Boolean!
@@ -134,7 +140,7 @@ type DisconnectResult {
 
 type UpdateConnectionResult {
   success: Boolean!
-  id: ID!
+  connectionId: ID!
   name: String
   error: String
 }
@@ -145,6 +151,9 @@ type UpdateStoreIdResult {
   storeId: ID
   error: String
 }
+
+"""ISO 8601 calendar date (YYYY-MM-DD)"""
+scalar Date
 
 input StringComparisonExp {
   _eq: String
@@ -192,6 +201,18 @@ input FloatComparisonExp {
   _lte: Float
   _in: [Float!]
   _nin: [Float!]
+  _is_null: Boolean
+}
+
+input DateComparisonExp {
+  _eq: Date
+  _neq: Date
+  _gt: Date
+  _gte: Date
+  _lt: Date
+  _lte: Date
+  _in: [Date!]
+  _nin: [Date!]
   _is_null: Boolean
 }
 
@@ -259,6 +280,7 @@ type FetchAndPersistSaleItemsResult {
   errors: [String!]!
 }
 
+"""Arbitrary JSON value"""
 scalar JSON
 
 type ContaAzulRestFetchResult {
@@ -267,9 +289,71 @@ type ContaAzulRestFetchResult {
   items: [JSON!]!
 }
 
+type Sale {
+  id: ID!
+  storeId: ID!
+  numero: Int
+  data: Date
+  dataAlteracao: String
+  tipo: String
+  situacaoNome: String
+  situacaoDescricao: String
+  clienteNome: String
+  clienteId: String
+  origem: String
+  totalFaturado: Float
+
+  """Sum of synced sale line items: quantidade × valor per line."""
+  valorTotal: Float
+}
+
+enum StoreSyncProcessState {
+  IDLE
+  SYNCING
+  COMPLETED
+  FAILED
+}
+
+type StoreSyncJobSummary {
+  jobId: ID!
+  phase: SyncPhase!
+  status: SyncStatus!
+  percentage: Int!
+  errorMessage: String
+  updatedAt: String!
+}
+
+type StoreSyncProcess {
+  storeId: ID!
+  tenantId: String!
+  state: StoreSyncProcessState!
+  jobId: ID
+  phase: SyncPhase
+  status: SyncStatus
+  percentage: Int
+  months: [MonthSyncProgress!]
+  errorMessage: String
+  updatedAt: String!
+  partialFailure: Boolean!
+  deadLetterCount: Int!
+  lastFailedJob: StoreSyncJobSummary
+}
+
 enum SyncMode {
   BACKFILL
   INCREMENTAL
+}
+
+enum IncrementalDepth {
+  FAST
+  DEEP
+  FULL
+}
+
+enum SalesDepth {
+  TODAY
+  DEEP
+  WINDOW
 }
 
 enum SyncPhase {
@@ -283,6 +367,50 @@ enum SyncStatus {
   RUNNING
   COMPLETE
   FAILED
+}
+
+enum SyncProgressEventType {
+  SYNC_JOB_STARTED
+  SYNC_JOB_PROGRESS
+  SYNC_JOB_COMPLETED
+  SYNC_JOB_FAILED
+}
+
+type MonthSyncProgress {
+  monthKey: String!
+  label: String!
+  dataInicio: String!
+  dataFim: String!
+  sales: Float!
+  saleItems: Float!
+  saleItemsCompleted: Int!
+  saleItemsTotal: Int!
+  status: SyncStatus!
+}
+
+type StoreSyncProgressEvent {
+  jobId: ID!
+  tenantId: String!
+  storeId: String!
+  type: SyncProgressEventType!
+  phase: SyncPhase!
+  status: SyncStatus!
+  percentage: Int!
+  categories: Float
+  vendedores: Float
+  months: [MonthSyncProgress!]!
+  errorMessage: String
+  at: String!
+}
+
+type StoreLoadingStatus {
+  storeId: ID!
+  jobId: ID
+  phase: SyncPhase
+  status: SyncStatus
+  overallPercentage: Int!
+  months: [MonthSyncProgress!]!
+  updatedAt: String!
 }
 
 type ResourceProgress {
@@ -350,15 +478,6 @@ type ReconcileAllResult {
   storeResults: [ReconcileAllStoreResult!]!
 }
 
-type DisconnectStoreDataResult {
-  storeId: String!
-  deleted: Int!
-}
-
-type DeletePhaseResult {
-  deleted: Int!
-}
-
 type CleanupStoreDisconnectMetadataResult {
   ok: Boolean!
 }
@@ -398,6 +517,35 @@ type ConnectedStoreForSync {
 type EnqueueResult {
   enqueued: Boolean!
   jobId: String!
+}
+
+input RecoverMissingSaleItemsInput {
+  storeId: String!
+  tenantId: String
+  monthKey: String
+}
+
+type RecoverMissingSaleItemsPayload {
+  startedWorkflowId: String!
+  missingSaleIdsCount: Int!
+}
+
+input RecoverFailedMonthsInput {
+  storeId: String!
+  tenantId: String!
+  jobId: String!
+}
+
+type RecoverFailedMonthsPayload {
+  startedWorkflowId: String!
+  failedMonthsCount: Int!
+}
+
+type SalesWindowGQL {
+  dataInicio: String!
+  dataFim: String!
+  chunkIndex: Int!
+  chunkTotal: Int!
 }
 
 enum WorkerSyncEventType {
@@ -576,7 +724,7 @@ input Sale_bool_exp {
   id: IDComparisonExp
   storeId: IDComparisonExp
   numero: IntComparisonExp
-  data: StringComparisonExp
+  data: DateComparisonExp
   dataAlteracao: StringComparisonExp
   tipo: StringComparisonExp
   situacaoNome: StringComparisonExp
@@ -584,6 +732,7 @@ input Sale_bool_exp {
   clienteNome: StringComparisonExp
   clienteId: StringComparisonExp
   origem: StringComparisonExp
+  totalFaturado: FloatComparisonExp
 }
 
 enum Sale_select_column {
@@ -598,6 +747,7 @@ enum Sale_select_column {
   clienteNome
   clienteId
   origem
+  totalFaturado
 }
 
 input Sale_order_by {
@@ -612,6 +762,7 @@ input Sale_order_by {
   clienteNome: order_by
   clienteId: order_by
   origem: order_by
+  totalFaturado: order_by
 }
 
 type SaleEdge {
@@ -636,18 +787,85 @@ type Sale_aggregate {
   nodes: [Sale!]!
 }
 
-type Sale {
+input StoreSyncEvent_bool_exp {
+  _and: [StoreSyncEvent_bool_exp!]
+  _or: [StoreSyncEvent_bool_exp!]
+  _not: StoreSyncEvent_bool_exp
+  id: IDComparisonExp
+  storeId: IDComparisonExp
+  kind: StringComparisonExp
+  eventType: StringComparisonExp
+  jobId: IDComparisonExp
+  phase: StringComparisonExp
+  status: StringComparisonExp
+  percentage: IntComparisonExp
+  message: StringComparisonExp
+  occurredAt: StringComparisonExp
+  occurredAtEpoch: FloatComparisonExp
+}
+
+enum StoreSyncEvent_select_column {
+  id
+  storeId
+  kind
+  eventType
+  jobId
+  phase
+  status
+  percentage
+  message
+  occurredAt
+  occurredAtEpoch
+}
+
+input StoreSyncEvent_order_by {
+  id: order_by
+  storeId: order_by
+  kind: order_by
+  eventType: order_by
+  jobId: order_by
+  phase: order_by
+  status: order_by
+  percentage: order_by
+  message: order_by
+  occurredAt: order_by
+  occurredAtEpoch: order_by
+}
+
+type StoreSyncEventEdge {
+  cursor: String!
+  node: StoreSyncEvent!
+}
+
+type StoreSyncEventConnection {
+  edges: [StoreSyncEventEdge!]!
+  nodes: [StoreSyncEvent!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+  diagnostics: [CategoryQueryDiagnostic!]!
+}
+
+type StoreSyncEvent_aggregate_fields {
+  count: Int!
+}
+
+type StoreSyncEvent_aggregate {
+  aggregate: StoreSyncEvent_aggregate_fields
+  nodes: [StoreSyncEvent!]!
+}
+
+type StoreSyncEvent {
   id: ID!
   storeId: ID!
-  numero: Int
-  data: String
-  dataAlteracao: String
-  tipo: String
-  situacaoNome: String
-  situacaoDescricao: String
-  clienteNome: String
-  clienteId: String
-  origem: String
+  kind: String!
+  eventType: String!
+  jobId: ID
+  phase: String
+  status: String
+  percentage: Int
+  message: String
+  occurredAt: String!
+  occurredAtEpoch: Float!
 }
 
 input Vendedor_bool_exp {
@@ -732,7 +950,10 @@ type _Service {
 union _Entity = ContaAzulCategory | Sale | SaleItem | Vendedor
 
 type Subscription {
-  storeSyncProgress(jobId: ID!): StoreSyncJob!
-  storeSyncProgressByStore(storeId: ID!): StoreSyncJob!
-  contaAzulWorkerSyncEvents(storeId: ID): WorkerSyncEvent!
+  contaAzulConnectionsUpdated: ContaAzulConnection!
+  storeSyncProcess(storeId: ID!): StoreSyncProcess!
+  storeSyncEvents(where: StoreSyncEvent_bool_exp): StoreSyncEvent!
+  storeSyncProgress(jobId: ID!): StoreSyncJob! @deprecated(reason: "Use storeSyncProcess / storeSyncProcesses. Will be removed after web-dash migration.")
+  storeSyncProgressByStore(storeId: ID!): StoreSyncProgressEvent! @deprecated(reason: "Use storeSyncProcess / storeSyncProcesses. Will be removed after web-dash migration.")
+  contaAzulWorkerSyncEvents(storeId: ID): WorkerSyncEvent! @deprecated(reason: "Use storeSyncEvents. Will be removed after web-dash migration.")
 }

@@ -3,7 +3,6 @@ import { GraphQLError } from 'graphql'
 import {
   reconcileAll,
   reconcileStore,
-  disconnectStoreData,
 } from '../../src/schema/sync/resolvers/Mutation/syncMutations.js'
 import { WORKER_CONTEXT_TENANT_ID } from '../../src/lib/auth/tenant-context.js'
 import { WORKER_JWT_SUBJECT } from '../../src/lib/auth/worker-auth.js'
@@ -11,24 +10,15 @@ import { createTestContext } from '../helpers/test-context.js'
 
 const mockCategoryReconcileAll = vi.fn()
 const mockCategorySyncStore = vi.fn()
-const mockCategoryDisconnect = vi.fn()
 const mockSalesReconcileAll = vi.fn()
 const mockSalesSyncStore = vi.fn()
-const mockSalesDelete = vi.fn()
 const mockSaleItemsReconcileAll = vi.fn()
 const mockSaleItemsSyncStore = vi.fn()
-const mockSaleItemsDelete = vi.fn()
-const mockDeleteStoreVendedores = vi.fn()
-
-vi.mock('../../src/lib/sync/disconnect-store-data.js', () => ({
-  deleteStoreVendedores: (...args: unknown[]) => mockDeleteStoreVendedores(...args),
-}))
 
 vi.mock('../../src/lib/category-sync/index.js', () => ({
   categorySyncService: {
     reconcileAll: (...args: unknown[]) => mockCategoryReconcileAll(...args),
     syncStore: (...args: unknown[]) => mockCategorySyncStore(...args),
-    deleteStoreCategories: (...args: unknown[]) => mockCategoryDisconnect(...args),
   },
 }))
 
@@ -36,7 +26,6 @@ vi.mock('../../src/lib/sale-sync/index.js', () => ({
   saleSyncService: {
     reconcileAll: (...args: unknown[]) => mockSalesReconcileAll(...args),
     syncStore: (...args: unknown[]) => mockSalesSyncStore(...args),
-    deleteStoreSales: (...args: unknown[]) => mockSalesDelete(...args),
   },
 }))
 
@@ -44,7 +33,6 @@ vi.mock('../../src/lib/sale-item-sync/index.js', () => ({
   saleItemSyncService: {
     reconcileAll: (...args: unknown[]) => mockSaleItemsReconcileAll(...args),
     syncStore: (...args: unknown[]) => mockSaleItemsSyncStore(...args),
-    deleteStoreSaleItems: (...args: unknown[]) => mockSaleItemsDelete(...args),
   },
 }))
 
@@ -117,10 +105,6 @@ describe('sync mutations', () => {
       deleted: 0,
       errors: [],
     })
-    mockCategoryDisconnect.mockResolvedValue(2)
-    mockSalesDelete.mockResolvedValue(3)
-    mockSaleItemsDelete.mockResolvedValue(4)
-    mockDeleteStoreVendedores.mockResolvedValue(1)
   })
 
   it('GivenWorkerContext_WhenReconcileAll_ThenCallsCategorySalesAndSaleItemsServices', async () => {
@@ -157,25 +141,6 @@ describe('sync mutations', () => {
     expect(mockSaleItemsSyncStore).toHaveBeenCalledWith('tenant-1', 'store-1', 'manual')
     expect(result.synced).toBe(6)
     expect(result.deleted).toBe(0)
-  })
-
-  it('GivenWorkerContext_WhenDisconnectStoreData_ThenDeletesSalesSaleItemsAndCategories', async () => {
-    const context = createTestContext({
-      tenantId: WORKER_CONTEXT_TENANT_ID,
-      authClaims: { sub: WORKER_JWT_SUBJECT },
-    })
-
-    const result = await disconnectStoreData(
-      null,
-      { storeId: 'store-1', tenantId: 'tenant-1' },
-      context
-    )
-
-    expect(mockSaleItemsDelete).toHaveBeenCalledWith('tenant-1', 'store-1')
-    expect(mockSalesDelete).toHaveBeenCalledWith('tenant-1', 'store-1')
-    expect(mockCategoryDisconnect).toHaveBeenCalledWith('tenant-1', 'store-1')
-    expect(mockDeleteStoreVendedores).toHaveBeenCalledWith('tenant-1', 'store-1')
-    expect(result.deleted).toBe(10)
   })
 
   it('GivenNonWorkerContext_WhenReconcileAll_ThenThrowsForbidden', async () => {

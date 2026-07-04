@@ -3,6 +3,7 @@ export type {
   BoolExp,
   BooleanComparisonExp,
   ComparisonExp,
+  DateComparisonExp,
   FloatComparisonExp,
   IDComparisonExp,
   IntComparisonExp,

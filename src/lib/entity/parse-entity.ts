@@ -9,7 +9,7 @@ import type {
   ScalarType,
 } from './types.js'
 
-const SCALAR_TYPES = new Set<ScalarType>(['ID', 'String', 'Int', 'Float', 'Boolean'])
+const SCALAR_TYPES = new Set<ScalarType>(['ID', 'String', 'Int', 'Float', 'Boolean', 'Date'])
 
 function getDirectiveArg(
   node: ObjectTypeDefinitionNode,

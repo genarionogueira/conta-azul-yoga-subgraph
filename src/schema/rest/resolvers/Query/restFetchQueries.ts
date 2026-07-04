@@ -1,20 +1,8 @@
 import { GraphQLError } from 'graphql'
 import type { AppContext } from '../../../../context.js'
 import { requireWorkerAuth } from '../../../../lib/auth/worker-auth.js'
-import { ContaAzulRateLimitError } from '../../../../lib/conta-azul-api/errors.js'
+import { mapRateLimitError } from '../../../../lib/conta-azul-api/map-rate-limit-error.js'
 import { restFetchService } from '../../../../lib/rest-fetch/index.js'
-
-function mapRateLimitError(err: unknown): never {
-  if (err instanceof ContaAzulRateLimitError) {
-    throw new GraphQLError('RATE_LIMITED', {
-      extensions: {
-        code: 'RATE_LIMITED',
-        retryAfterMs: err.retryAfterMs,
-      },
-    })
-  }
-  throw err
-}
 
 export async function contaAzulRestVendaBusca(
   _parent: unknown,

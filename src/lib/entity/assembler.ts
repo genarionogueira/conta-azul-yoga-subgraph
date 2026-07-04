@@ -98,34 +98,20 @@ function mergeResolvers(
   entityResolvers: GraphQLResolverMap<unknown>[],
   manual: GraphQLResolverMap<unknown>
 ): GraphQLResolverMap<unknown> {
-  const merged: GraphQLResolverMap<unknown> = {
-    Query: {},
-    Mutation: {},
+  const merged: GraphQLResolverMap<unknown> = {}
+
+  const assignBlock = (block: GraphQLResolverMap<unknown>) => {
+    for (const [typeName, typeResolvers] of Object.entries(block)) {
+      if (!typeResolvers || typeof typeResolvers !== 'object') continue
+      merged[typeName] ??= {}
+      Object.assign(merged[typeName] as object, typeResolvers as object)
+    }
   }
 
   for (const block of entityResolvers) {
-    if (block.Query) {
-      Object.assign(merged.Query as object, block.Query)
-    }
-    if (block.Mutation) {
-      Object.assign(merged.Mutation as object, block.Mutation)
-    }
-    if (block.Subscription) {
-      merged.Subscription ??= {}
-      Object.assign(merged.Subscription as object, block.Subscription)
-    }
+    assignBlock(block)
   }
-
-  if (manual.Query) {
-    Object.assign(merged.Query as object, manual.Query)
-  }
-  if (manual.Mutation) {
-    Object.assign(merged.Mutation as object, manual.Mutation)
-  }
-  if (manual.Subscription) {
-    merged.Subscription ??= {}
-    Object.assign(merged.Subscription as object, manual.Subscription)
-  }
+  assignBlock(manual)
 
   return merged
 }
@@ -177,6 +163,9 @@ export async function buildEntitySchema(
   const { setupConnection } = await import('../../schema/auth/resolvers/Mutation/setupConnection.js')
   const { completeOAuthCallback } = await import('../../schema/auth/resolvers/Mutation/completeOAuthCallback.js')
   const { disconnectStore } = await import('../../schema/auth/resolvers/Mutation/disconnectStore.js')
+  const { removeDisconnectedConnection } = await import(
+    '../../schema/auth/resolvers/Mutation/removeDisconnectedConnection.js'
+  )
   const { updateConnection } = await import('../../schema/auth/resolvers/Mutation/updateConnection.js')
   const { updateStoreId } = await import('../../schema/auth/resolvers/Mutation/updateStoreId.js')
   const { syncContaAzulCategories } = await import(
@@ -191,13 +180,8 @@ export async function buildEntitySchema(
   const {
     reconcileStore,
     reconcileAll,
-    disconnectStoreData,
   } = await import('../../schema/sync/resolvers/Mutation/syncMutations.js')
   const {
-    deleteStoreSaleItemsPhase,
-    deleteStoreSalesPhase,
-    deleteStoreCategoriesPhase,
-    deleteStoreVendedoresPhase,
     cleanupStoreDisconnectMetadataMutation,
     finalizeStoreDisconnect,
   } = await import('../../schema/sync/resolvers/Mutation/disconnectMutations.js')
@@ -208,6 +192,9 @@ export async function buildEntitySchema(
     syncSaleItems,
     enqueueReconcileStore,
   } = await import('../../schema/sync/resolvers/Mutation/granularSyncMutations.js')
+  const { recoverMissingSaleItems, recoverFailedMonths } = await import(
+    '../../schema/sync/resolvers/Mutation/recoveryMutations.js'
+  )
   const { reportStoreSyncProgress } = await import(
     '../../schema/sync/resolvers/Mutation/reportStoreSyncProgress.js'
   )
@@ -216,7 +203,12 @@ export async function buildEntitySchema(
     activeStoreSyncJob,
     contaAzulSalesWatermark,
     contaAzulActiveBackfill,
+    backfillSalesWindows,
+    contaAzulStoreSyncProcess,
   } = await import('../../schema/sync/resolvers/Query/storeSyncProgressQueries.js')
+  const { loadingStatus } = await import('../../schema/sync/resolvers/Query/loadingStatus.js')
+  const { storeSyncProcess } = await import('../../schema/sync/resolvers/Query/storeSyncProcess.js')
+  const { storeSyncProcesses } = await import('../../schema/sync/resolvers/Query/storeSyncProcesses.js')
   const {
     storeSyncProgressSubscription,
     storeSyncProgressSubscriptionResolve,
@@ -225,6 +217,20 @@ export async function buildEntitySchema(
     storeSyncProgressByStoreSubscription,
     storeSyncProgressByStoreSubscriptionResolve,
   } = await import('../../schema/sync/resolvers/Subscription/storeSyncProgressByStore.js')
+  const {
+    storeSyncProcessSubscription,
+    storeSyncProcessSubscriptionResolve,
+  } = await import('../../schema/sync/resolvers/Subscription/storeSyncProcess.js')
+  const {
+    storeSyncEventsSubscription,
+    storeSyncEventsSubscriptionResolve,
+  } = await import('../../schema/sync/resolvers/Subscription/storeSyncEvents.js')
+  const {
+    contaAzulConnectionsUpdatedSubscription,
+    contaAzulConnectionsUpdatedSubscriptionResolve,
+  } = await import(
+    '../../schema/auth/resolvers/Subscription/contaAzulConnectionsUpdated.js'
+  )
   const {
     contaAzulRestVendaBusca,
     contaAzulRestVendaItens,
@@ -237,9 +243,17 @@ export async function buildEntitySchema(
     fetchAndPersistSaleItems,
   } = await import('../../schema/persist/resolvers/Mutation/persistMutations.js')
   const { JSONScalar } = await import('../scalars/json.js')
+  const { DateScalar } = await import('../scalars/date.js')
+  const { resolveSaleValorTotal } = await import(
+    '../../schema/sales/resolvers/sale-valor-total.js'
+  )
 
   const manualResolvers: GraphQLResolverMap<unknown> = {
     JSON: JSONScalar,
+    Date: DateScalar,
+    Sale: {
+      valorTotal: bindAppContextResolver(resolveSaleValorTotal),
+    },
     Query: {
       authorizationUrl: bindAppContextResolver(authorizationUrl),
       contaAzulAuthConfig: bindAppContextResolver(contaAzulAuthConfig),
@@ -252,6 +266,11 @@ export async function buildEntitySchema(
       activeStoreSyncJob: bindAppContextResolver(activeStoreSyncJob),
       contaAzulSalesWatermark: bindAppContextResolver(contaAzulSalesWatermark),
       contaAzulActiveBackfill: bindAppContextResolver(contaAzulActiveBackfill),
+      backfillSalesWindows: bindAppContextResolver(backfillSalesWindows),
+      contaAzulStoreSyncProcess: bindAppContextResolver(contaAzulStoreSyncProcess),
+      loadingStatus: bindAppContextResolver(loadingStatus),
+      storeSyncProcess: bindAppContextResolver(storeSyncProcess),
+      storeSyncProcesses: bindAppContextResolver(storeSyncProcesses),
       contaAzulRestVendaBusca: bindAppContextResolver(contaAzulRestVendaBusca),
       contaAzulRestVendaItens: bindAppContextResolver(contaAzulRestVendaItens),
       contaAzulRestVendaVendedores: bindAppContextResolver(contaAzulRestVendaVendedores),
@@ -261,6 +280,7 @@ export async function buildEntitySchema(
       setupConnection: bindAppContextResolver(setupConnection),
       completeOAuthCallback: bindAppContextResolver(completeOAuthCallback),
       disconnectStore: bindAppContextResolver(disconnectStore),
+      removeDisconnectedConnection: bindAppContextResolver(removeDisconnectedConnection),
       updateConnection: bindAppContextResolver(updateConnection),
       updateStoreId: bindAppContextResolver(updateStoreId),
       syncContaAzulCategories: bindAppContextResolver(syncContaAzulCategories),
@@ -268,11 +288,6 @@ export async function buildEntitySchema(
       syncContaAzulSaleItems: bindAppContextResolver(syncContaAzulSaleItems),
       reconcileStore: bindAppContextResolver(reconcileStore),
       reconcileAll: bindAppContextResolver(reconcileAll),
-      disconnectStoreData: bindAppContextResolver(disconnectStoreData),
-      deleteStoreSaleItemsPhase: bindAppContextResolver(deleteStoreSaleItemsPhase),
-      deleteStoreSalesPhase: bindAppContextResolver(deleteStoreSalesPhase),
-      deleteStoreCategoriesPhase: bindAppContextResolver(deleteStoreCategoriesPhase),
-      deleteStoreVendedoresPhase: bindAppContextResolver(deleteStoreVendedoresPhase),
       cleanupStoreDisconnectMetadata: bindAppContextResolver(
         cleanupStoreDisconnectMetadataMutation
       ),
@@ -281,6 +296,8 @@ export async function buildEntitySchema(
       syncSales: bindAppContextResolver(syncSales),
       syncSaleItems: bindAppContextResolver(syncSaleItems),
       enqueueReconcileStore: bindAppContextResolver(enqueueReconcileStore),
+      recoverMissingSaleItems: bindAppContextResolver(recoverMissingSaleItems),
+      recoverFailedMonths: bindAppContextResolver(recoverFailedMonths),
       reportStoreSyncProgress: bindAppContextResolver(reportStoreSyncProgress),
       persistSales: bindAppContextResolver(persistSales),
       persistSaleItems: bindAppContextResolver(persistSaleItems),
@@ -302,6 +319,21 @@ export async function buildEntitySchema(
       storeSyncProgressByStore: {
         subscribe: bindAppContextResolver(storeSyncProgressByStoreSubscription),
         resolve: (event: unknown) => storeSyncProgressByStoreSubscriptionResolve(event),
+      },
+      storeSyncProcess: {
+        subscribe: bindAppContextResolver(storeSyncProcessSubscription),
+        resolve: (event: unknown) => storeSyncProcessSubscriptionResolve(event),
+      },
+      storeSyncEvents: {
+        subscribe: bindAppContextResolver(storeSyncEventsSubscription),
+        resolve: (event: unknown) => storeSyncEventsSubscriptionResolve(event),
+      },
+      contaAzulConnectionsUpdated: {
+        subscribe: bindAppContextResolver(contaAzulConnectionsUpdatedSubscription),
+        resolve: (event: unknown) =>
+          contaAzulConnectionsUpdatedSubscriptionResolve(
+            event as Parameters<typeof contaAzulConnectionsUpdatedSubscriptionResolve>[0]
+          ),
       },
     },
   }

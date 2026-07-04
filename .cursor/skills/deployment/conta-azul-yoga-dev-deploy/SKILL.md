@@ -63,11 +63,11 @@ make validate-secrets
 
 **Redis note:** Yoga uses `plain:{json}` tokens. Use db index `2` and re-OAuth stores via `setupConnection` after cutover.
 
-### 4. Keycloak audience (legacy — dev uses Zitadel)
+### 4. Zitadel auth (dev/prod)
 
-Dev deploy sets `KEYCLOAK_ENABLED: "false"` and `JWT_REQUIRED: "true"` with Zitadel JWKS. Keycloak M2M is **not** the active auth path for dev. Browser tokens come from web-dash → Zitadel.
+Dev deploy sets `JWT_REQUIRED: "true"` with Zitadel JWKS (`ZITADEL_ISSUER`, `ZITADEL_PROJECT_ID`). Browser tokens come from web-dash → Zitadel. M2M tokens use Zitadel `client_credentials` via `make sync-auth`.
 
-If you need Keycloak M2M for a legacy environment, apply keycloak-config so client `avcd-conta-azul-api` includes audience `https://dev.avocado.tech/conta-azul-yoga-subgraph`.
+Local HS256 fallback (`JWT_SECRET`) is supported for worker and dev scripts when Zitadel M2M is unavailable.
 
 ### 5. avcd-worker (internal)
 
@@ -139,14 +139,13 @@ curl -s -o /dev/null -w "%{http_code}" \
   -d '{"query":"{ hello }"}'
 ```
 
-### M2M token (avcd-conta-azul-api)
+### M2M token (Zitadel)
 
 ```bash
-TOKEN=$(curl -sf -X POST https://auth.avcd.ai/realms/avcd/protocol/openid-connect/token \
-  -d grant_type=client_credentials \
-  -d client_id=avcd-conta-azul-api \
-  -d client_secret="$KEYCLOAK_CLIENT_SECRET" \
-  | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
+make sync-auth
+# Writes DEV_AUTH_BEARER to .env.local (Zitadel M2M when ZITADEL_CLIENT_SECRET is set, else HS256)
+
+TOKEN=$(grep '^DEV_AUTH_BEARER=' .env.local | cut -d= -f2-)
 
 curl -sf -X POST https://dev.avocado.tech/conta-azul-yoga-subgraph/graphql \
   -H "Authorization: Bearer $TOKEN" \
@@ -182,7 +181,7 @@ See [web-dash zitadel-apollo-auth](../../../../web-dash/.cursor/skills/security/
 |-------|-----|
 | Infisical OIDC 401 | Set `INFISICAL_OIDC_AUDIENCE=https://secrets.avcd.ai` |
 | Traefik 404 | Confirm container on `avcd_edge`; check strip prefix middleware |
-| GraphQL 401 with M2M token | Apply keycloak-config (yoga audience scope on avcd-conta-azul-api) |
+| GraphQL 401 with M2M token | Run `make sync-auth`; verify `ZITADEL_PROJECT_ID` matches token audience |
 | Mongo connection failed | Verify `MONGODB_URL` in Infisical; check droplet → cluster network |
 | Health check fails | Kamal waits on Docker health; verify `/health` in container |
 

@@ -8,6 +8,9 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
       - "zitadel.avcd.ai:${ZITADEL_HOST_IP}"
+    depends_on:
+      temporal:
+        condition: service_healthy
     environment:
       PORT: '4000'
       NODE_ENV: development
@@ -22,9 +25,11 @@ services:
       JWT_ISSUER: avcd
       JWT_AUDIENCE: conta-azul-service
       JWT_REQUIRED: 'false'
-      KEYCLOAK_ENABLED: 'false'
       ZITADEL_ISSUER: https://zitadel.avcd.ai
       CORS_ALLOWED_ORIGINS: http://localhost:3000,http://localhost:3001,https://dev.avocado.tech
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: default
+      TEMPORAL_TASK_QUEUE: conta-azul-sync
       # Always use compose Redis/Mongo — do not substitute from .env.local (worker shares this network).
       REDIS_URL: redis://redis:6379
       MONGODB_URL: mongodb://mongo:27017/conta_azul
@@ -49,6 +54,8 @@ services:
         condition: service_healthy
       mongo:
         condition: service_healthy
+      temporal:
+        condition: service_healthy
     ports:
       - '${WORKER_PORT:-8010}:8010'
     environment:
@@ -60,9 +67,52 @@ services:
       CONTA_AZUL_SERVICE_JWT: ${CONTA_AZUL_SERVICE_JWT:-}
       REDIS_URL: redis://redis:6379
       DEFAULT_DEV_TENANT_ID: dev-tenant
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: default
+      TEMPORAL_TASK_QUEUE: conta-azul-sync
+      TEMPORAL_WORKER_ENABLED: 'true'
     healthcheck:
       test: ['CMD', 'curl', '-f', 'http://localhost:8010/health']
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 15s
+
+  postgresql:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: temporal
+      POSTGRES_PASSWORD: temporal
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U temporal']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  temporal:
+    # auto-setup has no 1.31.x tag; 1.29.7 is latest and closest to avcd-temporal server 1.31.0
+    image: temporalio/auto-setup:1.29.7
+    depends_on:
+      postgresql:
+        condition: service_healthy
+    environment:
+      DB: postgres12
+      DB_PORT: '5432'
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: temporal
+      POSTGRES_SEEDS: postgresql
+      SKIP_DEFAULT_NAMESPACE_CREATION: 'false'
+      BIND_ON_IP: 0.0.0.0
+    ports:
+      - '127.0.0.1:7233:7233'
+    healthcheck:
+      test: ['CMD', 'nc', '-z', 'localhost', '7233']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 60s
+
+networks:
+  default:
+    name: conta-azul-yoga-subgraph_default

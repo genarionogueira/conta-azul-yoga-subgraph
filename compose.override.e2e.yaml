@@ -20,6 +20,11 @@ services:
   redis:
     ports: !override
       - '0:6379'
+    # Ephemeral Redis for E2E: avoid AOF disk exhaustion across repeated compose up/down cycles.
+    command: redis-server --appendonly no --maxmemory 128mb --maxmemory-policy allkeys-lru
+    volumes: !override []
+    tmpfs:
+      - /data
 
   yoga-subgraph:
     ports: !override
@@ -31,8 +36,8 @@ services:
         condition: service_healthy
       mongo:
         condition: service_healthy
-    networks:
-      - default
+      temporal:
+        condition: service_healthy
     environment:
       JWT_REQUIRED: 'false'
       JWT_SECRET: e2e-jwt-secret
@@ -58,7 +63,10 @@ services:
       CONTA_AZUL_RPS: '9'
       CONTA_AZUL_RPM: '550'
       BACKFILL_MONTHS: '1'
-      JOB_STREAM_KEY: conta_azul:jobs
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: default
+      TEMPORAL_TASK_QUEUE: conta-azul-sync
+      TEMPORAL_TASK_QUEUE_URGENT: conta-azul-sync-urgent
     healthcheck:
       interval: 5s
       timeout: 3s
@@ -73,6 +81,8 @@ services:
         condition: service_healthy
       yoga-subgraph:
         condition: service_healthy
+      temporal:
+        condition: service_healthy
     ports: !override
       - '0:8010'
     environment:
@@ -80,17 +90,18 @@ services:
       # Disabled for deterministic E2E: every test drives reconciliation
       # explicitly (enqueue mutations / reconcile-once). A periodic all-store
       # scheduler continuously reconciles store-1/store-2, competing for the
-      # Conta Azul rate budget + per-store concurrency gate and causing
-      # nondeterministic category-count drift and backfill starvation.
+      # Conta Azul rate budget and causing nondeterministic drift.
       SCHEDULER_ENABLED: 'false'
       RECONCILE_INTERVAL_SECONDS: '5'
       YOGA_GRAPHQL_URL: http://yoga-subgraph:4000
       CONTA_AZUL_SERVICE_JWT: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJhdmNkIiwiYXVkIjoiY29udGEtYXp1bC1zZXJ2aWNlIiwic3ViIjoiYXZjZC13b3JrZXIiLCJpYXQiOjE3ODIyNjQzMzEsImV4cCI6MjA5NzYyNDMzMX0.4k0Nk6BipZskdweXXgurKHpObsGg4ow45MkdnXMvCGo
       REDIS_URL: redis://redis:6379
       DEFAULT_DEV_TENANT_ID: dev-tenant
-      EXECUTOR_ENABLED: 'true'
-      JOB_STREAM_KEY: conta_azul:jobs
-      JOB_MAX_CONCURRENCY: '5'
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_NAMESPACE: default
+      TEMPORAL_TASK_QUEUE: conta-azul-sync
+      TEMPORAL_TASK_QUEUE_URGENT: conta-azul-sync-urgent
+      TEMPORAL_WORKER_ENABLED: 'true'
       BACKFILL_MONTHS: '1'
       SALE_ITEMS_MAX_CONCURRENCY_PER_STORE: '9'
       PROGRESS_REPORT_EVERY_N: '5'
@@ -100,5 +111,53 @@ services:
       test: ['CMD', 'curl', '-f', 'http://localhost:8010/health']
       interval: 5s
       timeout: 5s
-      retries: 10
-      start_period: 15s
+      retries: 20
+      start_period: 45s
+    restart: on-failure:3
+
+  postgresql:
+    volumes: !override []
+    tmpfs:
+      - /var/lib/postgresql/data
+
+  temporal-db-init:
+    image: postgres:16-alpine
+    depends_on:
+      postgresql:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: temporal
+      POSTGRES_HOST: postgresql
+    volumes:
+      - ./scripts/e2e-temporal-db-init.sh:/scripts/e2e-temporal-db-init.sh:ro
+    entrypoint: ["/bin/sh", "/scripts/e2e-temporal-db-init.sh"]
+    restart: "no"
+
+  temporal:
+    image: temporalio/auto-setup:1.24.2
+    volumes:
+      - ./scripts/e2e-temporal-entrypoint.sh:/scripts/e2e-temporal-entrypoint.sh:ro
+    entrypoint: ["/bin/bash", "/scripts/e2e-temporal-entrypoint.sh"]
+    depends_on:
+      temporal-db-init:
+        condition: service_completed_successfully
+    environment:
+      DB: postgres12
+      DB_PORT: '5432'
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: temporal
+      POSTGRES_SEEDS: postgresql
+      SKIP_DEFAULT_NAMESPACE_CREATION: 'false'
+      BIND_ON_IP: 0.0.0.0
+    ports: !override
+      - '0:7233'
+    healthcheck:
+      test: ['CMD', 'nc', '-z', 'localhost', '7233']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 60s
+
+networks:
+  default:
+    name: e2e-avcd_default

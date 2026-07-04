@@ -2,7 +2,7 @@ import createClient from 'openapi-fetch'
 import type { paths } from '../conta-azul/schema.js'
 import type { RateLimiter } from './conta-azul-api/rate-limiter.js'
 import {
-  ContaAzulRateLimitError,
+  HttpRateLimitError,
   parseRetryAfterMs,
 } from './conta-azul-api/errors.js'
 
@@ -23,6 +23,7 @@ export interface ContaAzulSaleRecord {
   clienteNome?: string | null
   clienteId?: string | null
   origem?: string | null
+  totalFaturado?: number | null
 }
 
 export interface ContaAzulSaleLineRecord {
@@ -80,6 +81,17 @@ export function salesDateWindow(days = salesSyncDays()): {
   }
 }
 
+export function todaySalesDateWindow(now: Date = new Date()): {
+  data_inicio: string
+  data_fim: string
+} {
+  const today = formatDateUtc(now)
+  return {
+    data_inicio: today,
+    data_fim: today,
+  }
+}
+
 async function assertResponseOk(
   status: number,
   response: Response,
@@ -90,9 +102,7 @@ async function assertResponseOk(
     throw new Error('Conta Azul token unauthorized')
   }
   if (status === 429) {
-    throw new ContaAzulRateLimitError(
-      parseRetryAfterMs(response.headers.get('Retry-After'))
-    )
+    throw new HttpRateLimitError(parseRetryAfterMs(response.headers.get('Retry-After')))
   }
   if (error || data === undefined) {
     throw new Error(`Conta Azul API error: ${status}`)
@@ -176,6 +186,29 @@ export function createContaAzulClient(
       }
 
       return all
+    },
+
+    async hasVendasInWindow(options?: {
+      dataInicio?: string
+      dataFim?: string
+    }): Promise<boolean> {
+      const window = salesDateWindow()
+      const dataInicio = options?.dataInicio ?? window.data_inicio
+      const dataFim = options?.dataFim ?? window.data_fim
+      await beforeRequest()
+      const { data, error, response } = await client.GET('/v1/venda/busca', {
+        params: {
+          query: {
+            data_inicio: dataInicio,
+            data_fim: dataFim,
+            pagina: 1,
+            tamanho_pagina: 1,
+          },
+        },
+      })
+      await assertResponseOk(response.status, response, error, data)
+      const items = normalizeVendas(data)
+      return items.length > 0
     },
 
     async listVendaItens(saleId: string): Promise<ContaAzulSaleLineRecord[]> {
@@ -345,6 +378,7 @@ interface VendaApiItem {
   data?: string
   data_alteracao?: string
   tipo?: string
+  total?: number
   situacao?: { nome?: string; descricao?: string }
   cliente?: { id?: string; nome?: string }
   origem?: string
@@ -377,6 +411,7 @@ export function normalizeVendas(data: unknown): ContaAzulSaleRecord[] {
       clienteNome: item.cliente?.nome ?? null,
       clienteId: item.cliente?.id ?? null,
       origem: item.origem ?? null,
+      totalFaturado: item.total ?? null,
     }))
 }
 

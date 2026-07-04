@@ -151,6 +151,9 @@ lines = [
     f"JWT_SECRET={jwt_secret}",
     f"CONTA_AZUL_CLIENT_ID={client_id}",
     f"CONTA_AZUL_CLIENT_SECRET={client_secret}",
+    "TEMPORAL_ADDRESS=temporal:7233",
+    "TEMPORAL_NAMESPACE=default",
+    "TEMPORAL_TASK_QUEUE=conta-azul-sync",
 ]
 
 out_file.write_text("\n".join(lines) + "\n", encoding="utf-8")

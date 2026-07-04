@@ -4,7 +4,9 @@ import { activeStoreSyncJob } from '../../src/schema/sync/resolvers/Query/storeS
 import { createTestContext } from '../helpers/test-context.js'
 
 const mockFindActiveJob = vi.fn()
-const mockFindLatestFailedJob = vi.fn()
+const mockFindLatestJobForStore = vi.fn()
+const mockFindLatestCompleteJob = vi.fn()
+const mockFindLatestBackfillJob = vi.fn()
 
 vi.mock('../../src/lib/mongo/connection.js', () => ({
   getDb: () => ({}),
@@ -13,7 +15,9 @@ vi.mock('../../src/lib/mongo/connection.js', () => ({
 vi.mock('../../src/lib/sync/store-sync-job-repository.js', () => ({
   StoreSyncJobRepository: class {
     findActiveJob = mockFindActiveJob
-    findLatestFailedJob = mockFindLatestFailedJob
+    findLatestJobForStore = mockFindLatestJobForStore
+    findLatestCompleteJob = mockFindLatestCompleteJob
+    findLatestBackfillJob = mockFindLatestBackfillJob
   },
   toGraphqlStoreSyncJob: (doc: Record<string, unknown>) => ({
     jobId: doc.jobId,
@@ -49,12 +53,14 @@ function runningJob(overrides: Record<string, unknown> = {}) {
 describe('activeStoreSyncJob query resolver', () => {
   beforeEach(() => {
     mockFindActiveJob.mockReset()
-    mockFindLatestFailedJob.mockReset()
+    mockFindLatestJobForStore.mockReset()
+    mockFindLatestCompleteJob.mockReset()
+    mockFindLatestBackfillJob.mockReset()
   })
 
   it('GivenActiveBackfill_WhenQuery_ThenReturnsRunningJob', async () => {
     mockFindActiveJob.mockResolvedValue(runningJob())
-    mockFindLatestFailedJob.mockResolvedValue(null)
+    mockFindLatestJobForStore.mockResolvedValue(null)
 
     const result = await activeStoreSyncJob(
       null,
@@ -70,7 +76,7 @@ describe('activeStoreSyncJob query resolver', () => {
     mockFindActiveJob.mockResolvedValue(
       runningJob({ phase: 'DISCONNECT', percentage: 67, status: 'RUNNING' })
     )
-    mockFindLatestFailedJob.mockResolvedValue(null)
+    mockFindLatestJobForStore.mockResolvedValue(null)
 
     const result = await activeStoreSyncJob(
       null,
@@ -82,9 +88,11 @@ describe('activeStoreSyncJob query resolver', () => {
     expect(result?.percentage).toBe(67)
   })
 
-  it('GivenCompleteLatestJob_WhenQuery_ThenReturnsNull', async () => {
+  it('GivenCompleteLatestJob_WhenQuery_ThenReturnsCompleteJob', async () => {
+    const complete = runningJob({ status: 'COMPLETE', percentage: 100 })
     mockFindActiveJob.mockResolvedValue(null)
-    mockFindLatestFailedJob.mockResolvedValue(null)
+    mockFindLatestBackfillJob.mockResolvedValue(complete)
+    mockFindLatestCompleteJob.mockResolvedValue(complete)
 
     const result = await activeStoreSyncJob(
       null,
@@ -92,14 +100,15 @@ describe('activeStoreSyncJob query resolver', () => {
       createTestContext({ tenantId: 'tenant-1' })
     )
 
-    expect(result).toBeNull()
+    expect(result?.status).toBe('COMPLETE')
+    expect(result?.percentage).toBe(100)
   })
 
   it('GivenFailedLatestJob_WhenQuery_ThenReturnsFailedJob', async () => {
+    const failed = runningJob({ status: 'FAILED', percentage: 10, errorMessage: 'sync failed' })
     mockFindActiveJob.mockResolvedValue(null)
-    mockFindLatestFailedJob.mockResolvedValue(
-      runningJob({ status: 'FAILED', percentage: 10, errorMessage: 'sync failed' })
-    )
+    mockFindLatestBackfillJob.mockResolvedValue(failed)
+    mockFindLatestCompleteJob.mockResolvedValue(null)
 
     const result = await activeStoreSyncJob(
       null,

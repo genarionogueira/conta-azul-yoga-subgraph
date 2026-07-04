@@ -94,6 +94,37 @@ async function seedWorkerSyncedData(
   }
 }
 
+async function seedMongoConnection(
+  mongoUrl: string,
+  tenantId: string,
+  storeId: string
+): Promise<void> {
+  const client = new MongoClient(mongoUrl)
+  try {
+    const db = client.db()
+    const now = new Date()
+    const connectionId = `conn-${storeId}`
+    await db.collection('conta_azul_connections').replaceOne(
+      { tenantId, storeId },
+      {
+        tenantId,
+        connectionId,
+        storeId,
+        id: storeId,
+        contaAzulAccountId: `e2e-${storeId}`,
+        name: storeId,
+        status: 'ACTIVE',
+        connectedAt: now,
+        disconnectedAt: null,
+        updatedAt: now,
+      },
+      { upsert: true }
+    )
+  } finally {
+    await client.close()
+  }
+}
+
 async function seedTenantConnection(
   redis: Redis,
   tenantId: string,
@@ -130,6 +161,7 @@ export async function setup(): Promise<void> {
     .withWaitStrategy('redis', Wait.forHealthCheck())
     .withWaitStrategy('mongo', Wait.forHealthCheck())
     .withWaitStrategy('mock-conta-azul', Wait.forHealthCheck())
+    .withWaitStrategy('temporal', Wait.forHealthCheck())
     .withWaitStrategy('worker', Wait.forHealthCheck())
     .withWaitStrategy('yoga-subgraph', Wait.forHealthCheck())
     .up()
@@ -148,6 +180,8 @@ export async function setup(): Promise<void> {
   const mongoPort = mongoContainer.getMappedPort(27017)
   const mongoUrl = `mongodb://localhost:${mongoPort}/conta_azul`
   process.env.E2E_MONGO_URL = mongoUrl
+  process.env.MONGODB_URL = mongoUrl
+  process.env.REDIS_URL = redisUrl
 
   const wiremockContainer = compose.getContainer('mock-conta-azul-1')
   const wiremockPort = wiremockContainer.getMappedPort(8080)
@@ -158,10 +192,22 @@ export async function setup(): Promise<void> {
   const workerUrl = `http://localhost:${workerPort}`
   process.env.E2E_WORKER_URL = workerUrl
 
+  const temporalContainer = compose.getContainer('temporal-1')
+  const temporalPort = temporalContainer.getMappedPort(7233)
+  const temporalAddress = `localhost:${temporalPort}`
+  process.env.TEMPORAL_ADDRESS = temporalAddress
+  process.env.E2E_TEMPORAL_ADDRESS = temporalAddress
+  process.env.TEMPORAL_NAMESPACE = 'default'
+  process.env.TEMPORAL_TASK_QUEUE = 'conta-azul-sync'
+  process.env.TEMPORAL_TASK_QUEUE_URGENT = 'conta-azul-sync-urgent'
+
   const redis = new Redis(redisUrl)
   await seedTenantConnection(redis, DEFAULT_DEV_TENANT_ID, 'store-1')
   await seedTenantConnection(redis, DEFAULT_DEV_TENANT_ID, 'store-2')
   await redis.quit()
+
+  await seedMongoConnection(mongoUrl, DEFAULT_DEV_TENANT_ID, 'store-1')
+  await seedMongoConnection(mongoUrl, DEFAULT_DEV_TENANT_ID, 'store-2')
 
   await seedWorkerSyncedData(workerUrl, mongoUrl, DEFAULT_DEV_TENANT_ID, [
     'store-1',

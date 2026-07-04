@@ -164,6 +164,10 @@ components:
           $ref: "#/components/schemas/VendaCliente"
         origem:
           type: string
+        total:
+          type: number
+          format: double
+          description: Sale total amount from Conta Azul busca header (not wrapper totais count)
     VendasPaginated:
       type: object
       properties:

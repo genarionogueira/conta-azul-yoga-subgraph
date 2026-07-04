@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createRateLimiter } from '../../../src/lib/conta-azul-api/rate-limiter.js'
-import { ContaAzulRateLimitError } from '../../../src/lib/conta-azul-api/errors.js'
+import { RateGateTimeoutError } from '../../../src/lib/http-rate-gate/errors.js'
 
 describe('rate-limiter', () => {
   it('GivenFreshBucket_WhenAcquire_ThenAllowsRequests', async () => {
@@ -10,13 +10,24 @@ describe('rate-limiter', () => {
     expect(redis.eval).toHaveBeenCalled()
   })
 
-  it('GivenExhaustedBucket_WhenAcquireTimesOut_ThenThrows', async () => {
-    process.env.CONTA_AZUL_ACQUIRE_MAX_WAIT_MS = '1'
+  it('GivenExhaustedBucket_WhenInteractiveMaxWait_ThenThrowsRateGateTimeoutError', async () => {
     const redis = { eval: vi.fn().mockResolvedValue(50) }
-    const limiter = createRateLimiter(redis as never)
+    const limiter = createRateLimiter(redis as never, { maxWaitMs: 1 })
     await expect(limiter.acquire('tenant-1', 'store-1')).rejects.toBeInstanceOf(
-      ContaAzulRateLimitError
+      RateGateTimeoutError
     )
-    delete process.env.CONTA_AZUL_ACQUIRE_MAX_WAIT_MS
+  })
+
+  it('GivenExhaustedBucket_WhenBlockPolicy_ThenEventuallyAcquires', async () => {
+    const redis = {
+      eval: vi
+        .fn()
+        .mockResolvedValueOnce(10)
+        .mockResolvedValueOnce(10)
+        .mockResolvedValue(0),
+    }
+    const limiter = createRateLimiter(redis as never, 'block')
+    await limiter.acquire('tenant-1', 'store-1')
+    expect(redis.eval).toHaveBeenCalledTimes(3)
   })
 })

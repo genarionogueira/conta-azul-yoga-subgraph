@@ -1,0 +1,4 @@
+extend type Sale {
+  """Sum of synced sale line items: quantidade × valor per line."""
+  valorTotal: Float
+}

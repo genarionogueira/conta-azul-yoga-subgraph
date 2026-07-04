@@ -9,6 +9,7 @@ export interface SaleItem {
   clienteNome?: string | null
   clienteId?: string | null
   origem?: string | null
+  totalFaturado?: number | null
 }
 
 export interface SyncResult {
@@ -16,11 +17,6 @@ export interface SyncResult {
   synced: number
   deleted: number
   errors: string[]
-}
-
-export interface DisconnectStoreDataResult {
-  storeId: string
-  deleted: number
 }
 
 export interface StorePollResult {

@@ -35,6 +35,7 @@ export async function reportStoreSyncProgress(
     phase: args.input.phase,
     status: args.input.status,
     resources: args.input.resources,
+    percentageOverride: args.input.percentage,
     errorMessage: args.input.errorMessage,
   })
   getStoreSyncJobBuffer().append(args.input.jobId, doc)

@@ -7,6 +7,8 @@ extend schema
 type Query
 type Mutation
 
+scalar Date
+
 input StringComparisonExp {
   _eq: String
   _neq: String
@@ -53,6 +55,18 @@ input FloatComparisonExp {
   _lte: Float
   _in: [Float!]
   _nin: [Float!]
+  _is_null: Boolean
+}
+
+input DateComparisonExp {
+  _eq: Date
+  _neq: Date
+  _gt: Date
+  _gte: Date
+  _lt: Date
+  _lte: Date
+  _in: [Date!]
+  _nin: [Date!]
   _is_null: Boolean
 }
 

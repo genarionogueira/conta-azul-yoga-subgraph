@@ -2,7 +2,7 @@ import type { Redis } from 'ioredis'
 import type { Db } from 'mongodb'
 import type { ConnectionRepository } from '../connections/connection-repository.js'
 import { createLimitedContaAzulClient } from '../conta-azul-api/client-factory.js'
-import { ContaAzulRateLimitError } from '../conta-azul-api/errors.js'
+import { isRateLimitError } from '../conta-azul-api/errors.js'
 import { markSaleItemsSynced } from '../sale-sync/changed-sales.js'
 import {
   TenantTokenStore,
@@ -171,6 +171,9 @@ export class SaleItemSyncService {
       return syncResult
     } catch (err) {
       if (err instanceof TokenNotFoundError) {
+        console.warn(
+          `[sale-item-sync] token_not_found tenant=${tenantId} store=${storeId} sale=${saleId}`
+        )
         return {
           storeId,
           saleId,
@@ -179,7 +182,7 @@ export class SaleItemSyncService {
           errors: ['token_not_found'],
         }
       }
-      if (err instanceof ContaAzulRateLimitError) {
+      if (isRateLimitError(err)) {
         throw err
       }
 
@@ -202,7 +205,7 @@ export class SaleItemSyncService {
         })
       }
 
-      return syncResult
+      throw err
     }
   }
 
@@ -278,6 +281,9 @@ export class SaleItemSyncService {
           deleted: 0,
           errors: ['token_not_found'],
         }
+      }
+      if (isRateLimitError(err)) {
+        throw err
       }
 
       const message = err instanceof Error ? err.message : String(err)

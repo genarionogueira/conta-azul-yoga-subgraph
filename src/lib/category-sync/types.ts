@@ -5,11 +5,6 @@ export interface SyncResult {
   errors: string[]
 }
 
-export interface DisconnectStoreDataResult {
-  storeId: string
-  deleted: number
-}
-
 export interface StorePollResult {
   tenantId: string
   storeId: string

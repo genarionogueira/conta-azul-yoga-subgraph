@@ -2,7 +2,7 @@ import type { Redis } from 'ioredis'
 import type { Db } from 'mongodb'
 import type { ConnectionRepository } from '../connections/connection-repository.js'
 import { createLimitedContaAzulClient } from '../conta-azul-api/client-factory.js'
-import { ContaAzulRateLimitError } from '../conta-azul-api/errors.js'
+import { isRateLimitError } from '../conta-azul-api/errors.js'
 import {
   TenantTokenStore,
   TokenNotFoundError,
@@ -17,7 +17,6 @@ import {
 import { listConnectedStoreIdsForTenant, listTenantIds } from './tenant-discovery.js'
 import { isStoreDisconnectInProgress } from '../sync/store-sync-job-service.js'
 import type {
-  DisconnectStoreDataResult,
   ReconcileAllResult,
   StorePollResult,
   SyncResult,
@@ -121,7 +120,7 @@ export class CategorySyncService {
           errors: ['token_not_found'],
         }
       }
-      if (err instanceof ContaAzulRateLimitError) {
+      if (isRateLimitError(err)) {
         throw err
       }
 
@@ -299,34 +298,5 @@ export class CategorySyncService {
       errorCount,
       storeResults,
     }
-  }
-
-  async disconnectStoreData(
-    tenantId: string,
-    storeId: string
-  ): Promise<DisconnectStoreDataResult> {
-    const db = this.getDb()
-    const collectionName = categoriesCollectionName()
-    const col = db.collection(collectionName)
-
-    const result = await col.deleteMany({ tenantId, storeId })
-    const metaId = `${collectionName}:${storeId}`
-    await db.collection<CacheMetaDocument>(META_COLLECTION).deleteOne({ _id: metaId })
-
-    await this.publishEvent({
-      type: 'store.data_deleted',
-      tenantId,
-      storeId,
-      deletedCount: result.deletedCount,
-    })
-
-    return {
-      storeId,
-      deleted: result.deletedCount,
-    }
-  }
-
-  async deleteStoreCategories(tenantId: string, storeId: string): Promise<number> {
-    return (await this.disconnectStoreData(tenantId, storeId)).deleted
   }
 }

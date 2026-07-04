@@ -4,8 +4,6 @@ export interface ConnectionDocument {
   tenantId: string
   connectionId: string
   storeId: string
-  /** @deprecated legacy field — same as storeId when present */
-  id?: string
   contaAzulAccountId: string
   name: string
   status: ConnectionStatus
@@ -17,8 +15,6 @@ export interface ConnectionDocument {
 export interface ConnectionListItem {
   connectionId: string
   storeId: string
-  /** Alias of storeId for web-dash compat */
-  id: string
   name: string
   status: ConnectionStatus
   connectedAt: string | null
@@ -26,18 +22,15 @@ export interface ConnectionListItem {
   isConnected: boolean
 }
 
-export function resolveStoreId(doc: Pick<ConnectionDocument, 'storeId' | 'id'>): string {
-  return doc.storeId ?? doc.id ?? ''
+export function resolveStoreId(doc: Pick<ConnectionDocument, 'storeId'>): string {
+  return doc.storeId ?? ''
 }
 
-export function normalizeConnectionDocument(
-  doc: ConnectionDocument & { id?: string }
-): ConnectionDocument {
-  const storeId = doc.storeId ?? doc.id ?? ''
+export function normalizeConnectionDocument(doc: ConnectionDocument): ConnectionDocument {
   return {
     ...doc,
-    storeId,
-    connectionId: doc.connectionId ?? storeId,
+    storeId: doc.storeId ?? '',
+    connectionId: doc.connectionId ?? doc.storeId,
     contaAzulAccountId: doc.contaAzulAccountId ?? '',
     status: doc.status ?? 'ACTIVE',
     disconnectedAt: doc.disconnectedAt ?? null,

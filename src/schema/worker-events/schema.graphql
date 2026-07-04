@@ -39,8 +39,10 @@ type WorkerSyncEventConnection {
 
 extend type Query {
   contaAzulWorkerSyncEvents(storeId: ID, limit: Int = 20): WorkerSyncEventConnection!
+    @deprecated(reason: "Use storeSyncEvents. Will be removed after web-dash migration.")
 }
 
 extend type Subscription {
   contaAzulWorkerSyncEvents(storeId: ID): WorkerSyncEvent!
+    @deprecated(reason: "Use storeSyncEvents. Will be removed after web-dash migration.")
 }
