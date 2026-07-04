@@ -30,6 +30,7 @@ type Query {
   contaAzulRestVendaBusca(tenantId: ID!, storeId: ID!, dataInicio: String, dataFim: String): ContaAzulRestFetchResult!
   contaAzulRestVendaItens(tenantId: ID!, storeId: ID!, saleId: ID!): ContaAzulRestFetchResult!
   contaAzulRestVendaVendedores(tenantId: ID!, storeId: ID!): ContaAzulRestFetchResult!
+  salesMonthlyReport(startDate: Date, endDate: Date, storeIds: [ID!], breakdown: SalesMonthlyReportBreakdown = ROLLUP, tipoIn: [String!], situacaoNomeIn: [String!]): SalesMonthlyReport!
   storeSyncProcess(storeId: ID!): StoreSyncProcess
   storeSyncProcesses: [StoreSyncProcess!]!
   storeSyncJob(jobId: ID!): StoreSyncJob
@@ -305,6 +306,33 @@ type Sale {
 
   """Sum of synced sale line items: quantidade × valor per line."""
   valorTotal: Float
+}
+
+enum SalesMonthlyReportBreakdown {
+  ROLLUP
+  BY_STORE
+}
+
+type SalesMonthlyReportRow {
+  month: String!
+  storeId: String
+  saleCount: Int!
+  grossRevenue: Float!
+  averageTicket: Float!
+  contributingStoreCount: Int!
+}
+
+type SalesMonthlyReportTotals {
+  saleCount: Int!
+  grossRevenue: Float!
+  averageTicket: Float!
+}
+
+type SalesMonthlyReport {
+  rows: [SalesMonthlyReportRow!]!
+  totals: SalesMonthlyReportTotals!
+  storeIds: [String!]!
+  diagnostics: [CategoryQueryDiagnostic!]!
 }
 
 enum StoreSyncProcessState {

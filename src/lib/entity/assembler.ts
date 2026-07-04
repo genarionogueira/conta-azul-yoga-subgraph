@@ -209,6 +209,9 @@ export async function buildEntitySchema(
   const { loadingStatus } = await import('../../schema/sync/resolvers/Query/loadingStatus.js')
   const { storeSyncProcess } = await import('../../schema/sync/resolvers/Query/storeSyncProcess.js')
   const { storeSyncProcesses } = await import('../../schema/sync/resolvers/Query/storeSyncProcesses.js')
+  const { salesMonthlyReport } = await import(
+    '../../schema/sales/resolvers/Query/salesMonthlyReport.js'
+  )
   const {
     storeSyncProgressSubscription,
     storeSyncProgressSubscriptionResolve,
@@ -271,6 +274,7 @@ export async function buildEntitySchema(
       loadingStatus: bindAppContextResolver(loadingStatus),
       storeSyncProcess: bindAppContextResolver(storeSyncProcess),
       storeSyncProcesses: bindAppContextResolver(storeSyncProcesses),
+      salesMonthlyReport: bindAppContextResolver(salesMonthlyReport),
       contaAzulRestVendaBusca: bindAppContextResolver(contaAzulRestVendaBusca),
       contaAzulRestVendaItens: bindAppContextResolver(contaAzulRestVendaItens),
       contaAzulRestVendaVendedores: bindAppContextResolver(contaAzulRestVendaVendedores),

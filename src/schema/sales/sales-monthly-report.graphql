@@ -1,0 +1,37 @@
+enum SalesMonthlyReportBreakdown {
+  ROLLUP
+  BY_STORE
+}
+
+type SalesMonthlyReportRow {
+  month: String!
+  storeId: String
+  saleCount: Int!
+  grossRevenue: Float!
+  averageTicket: Float!
+  contributingStoreCount: Int!
+}
+
+type SalesMonthlyReportTotals {
+  saleCount: Int!
+  grossRevenue: Float!
+  averageTicket: Float!
+}
+
+type SalesMonthlyReport {
+  rows: [SalesMonthlyReportRow!]!
+  totals: SalesMonthlyReportTotals!
+  storeIds: [String!]!
+  diagnostics: [CategoryQueryDiagnostic!]!
+}
+
+extend type Query {
+  salesMonthlyReport(
+    startDate: Date
+    endDate: Date
+    storeIds: [ID!]
+    breakdown: SalesMonthlyReportBreakdown = ROLLUP
+    tipoIn: [String!]
+    situacaoNomeIn: [String!]
+  ): SalesMonthlyReport!
+}

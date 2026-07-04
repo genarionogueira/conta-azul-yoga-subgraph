@@ -47,6 +47,7 @@ export async function ensureSalesIndexes(db: Db): Promise<void> {
   await createIndexSafe(col, { _syncedAt: 1 })
   await createIndexSafe(col, { tenantId: 1, storeId: 1 })
   await createIndexSafe(col, { tenantId: 1, storeId: 1, id: 1 })
+  await createIndexSafe(col, { tenantId: 1, storeId: 1, data: 1, tipo: 1 })
 }
 
 export async function ensureSaleItemIndexes(db: Db): Promise<void> {
