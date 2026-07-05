@@ -71,8 +71,8 @@ describe('initMongo', () => {
     }
 
     await rejection
-    expect(connectMock).toHaveBeenCalledTimes(5)
+    expect(connectMock).toHaveBeenCalledTimes(12)
   })
 })
 
-const MAX_CONNECT_ATTEMPTS = 5
+const MAX_CONNECT_ATTEMPTS = 12
