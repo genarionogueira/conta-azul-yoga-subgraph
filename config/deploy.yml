@@ -5,7 +5,7 @@ service: avcd-conta-azul-yoga-subgraph
 # GHCR (free): ghcr.io/avocado-technology/conta-azul-yoga-subgraph — image name must be lowercase.
 image: avocado-technology/conta-azul-yoga-subgraph
 
-deploy_timeout: 180
+deploy_timeout: 300
 
 ssh:
   user: __DO_DEPLOY_USER__
@@ -22,7 +22,7 @@ servers:
       health-interval: 15s
       health-retries: 12
       health-timeout: 10s
-      health-start-period: 60s
+      health-start-period: 30s
     labels:
       traefik.enable: "true"
       traefik.docker.network: avcd_edge
@@ -55,6 +55,10 @@ env:
     - CONTA_AZUL_CLIENT_ID
     - CONTA_AZUL_CLIENT_SECRET
     - JWT_SECRET
+    - TENANT_ID_CLAIM
+    - ALLOW_SUB_AS_TENANT
+    - CREDENTIALS_EVENTS_ENABLED
+    - DEFAULT_DEV_TENANT_ID
     - TEMPORAL_ADDRESS
     - TEMPORAL_NAMESPACE
     - TEMPORAL_TASK_QUEUE

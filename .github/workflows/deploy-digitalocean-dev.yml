@@ -102,7 +102,8 @@ jobs:
           ./scripts/ci/preprocess-deploy.sh
 
       - name: Deploy Conta Azul Yoga Subgraph with Kamal
-        uses: Avocado-Technology/avcd-actions/kamal-deploy@v5.6
+        id: kamal
+        uses: Avocado-Technology/avcd-actions/kamal-deploy@v5.7
         with:
           deploy_host: ${{ steps.deploy.outputs.ssh_host }}
           deploy_user: ${{ env.DEPLOY_USER }}
@@ -122,6 +123,27 @@ jobs:
           docr_username: ${{ github.actor }}
           docr_password: ${{ secrets.GITHUB_TOKEN }}
           public_host: ${{ steps.deploy.outputs.public_host }}
+          pre_deploy_smoke_test: "true"
+          dump_logs_on_failure: "true"
+          deploy_network: avcd_edge
+
+      - name: Dump container logs on deploy failure (fallback)
+        if: failure() || cancelled()
+        env:
+          DO_DEPLOY_HOST: ${{ steps.deploy.outputs.ssh_host }}
+          DO_DEPLOY_USER: ${{ env.DEPLOY_USER }}
+          DO_DEPLOY_SSH_KEY: ${{ secrets.DO_DEPLOY_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          umask 077
+          printf '%s\n' "$DO_DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan "$DO_DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          ssh -o StrictHostKeyChecking=accept-new -i ~/.ssh/deploy_key \
+            "${DO_DEPLOY_USER}@${DO_DEPLOY_HOST}" \
+            "docker ps --filter name=avcd-conta-azul-yoga-subgraph --format '{{.Names}} {{.Status}}'; \
+             docker logs avcd-conta-azul-yoga-subgraph-web --tail 100 2>&1 || true"
 
       - name: Verify edge health (Traefik propagation)
         env:
