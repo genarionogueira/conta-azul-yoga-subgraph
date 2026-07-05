@@ -64,7 +64,7 @@ REDIS_URL=redis://localhost:6379 DEFAULT_DEV_TENANT_ID=dev-tenant npx tsx script
 make print-schema
 ```
 
-Regenerate the API gateway execution config after schema changes (from `avcd-api-gateway`):
+Regenerate the API gateway execution config after schema changes (from `avcd-api`):
 
 ```bash
 make compose-execution-config
