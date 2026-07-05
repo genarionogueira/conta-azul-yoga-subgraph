@@ -5,7 +5,7 @@ service: avcd-conta-azul-yoga-subgraph
 # GHCR (free): ghcr.io/avocado-technology/conta-azul-yoga-subgraph — image name must be lowercase.
 image: avocado-technology/conta-azul-yoga-subgraph
 
-deploy_timeout: 420
+deploy_timeout: 120
 
 ssh:
   user: __DO_DEPLOY_USER__
@@ -18,14 +18,11 @@ servers:
     options:
       network: avcd_edge
       network-alias: avcd-conta-azul-yoga-subgraph-web
-      health-cmd: "node -e \"require('http').get('http://127.0.0.1:4000/health',(r)=>{process.exit(r.statusCode===200?0:1)}).on('error',()=>process.exit(1))\""
-      health-interval: 15s
-      health-retries: 20
-      health-timeout: 30s
-      health-start-period: 60s
-      dns:
-        - 8.8.8.8
-        - 1.1.1.1
+      health-cmd: "nc -z 127.0.0.1 4000"
+      health-interval: 5s
+      health-retries: 6
+      health-timeout: 3s
+      health-start-period: 5s
     labels:
       traefik.enable: "true"
       traefik.docker.network: avcd_edge

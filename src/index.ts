@@ -12,7 +12,8 @@ import { getAuthMetrics, recordAuthFailure } from './lib/auth/metrics.js'
 import { runWithRequestAuth } from './lib/auth/request-auth-store.js'
 import { buildWsAppContext } from './lib/auth/ws-context.js'
 import { buildContext, type AppContext } from './context.js'
-import { initMongo, getDb, closeMongo } from './lib/mongo/connection.js'
+import { initMongo, getDb, closeMongo, isMongoReady } from './lib/mongo/connection.js'
+import { checkRedisReachability } from './lib/redis/redis-health.js'
 import { ensureCategoriesIndexes, ensureConnectionsIndexes, ensureSaleItemIndexes, ensureSalesIndexes, ensureStoreSyncJobIndexes, ensureVendedoresIndexes } from './lib/mongo/indexes.js'
 import {
   startWorkerSyncEventSubscriber,
@@ -170,7 +171,7 @@ const connectRoutesDeps = {
   jwtRequired: authSettings.jwtRequired,
 }
 
-async function main(): Promise<void> {
+async function bootstrapMongo(): Promise<void> {
   await initMongo()
   await ensureCategoriesIndexes(getDb())
   await ensureSalesIndexes(getDb())
@@ -178,7 +179,10 @@ async function main(): Promise<void> {
   await ensureVendedoresIndexes(getDb())
   await ensureConnectionsIndexes(getDb())
   await ensureStoreSyncJobIndexes(getDb())
+  console.info('[mongo] indexes ensured')
+}
 
+async function main(): Promise<void> {
   const schema = await schemaPromise
   const isDev = process.env.NODE_ENV !== 'production'
   const yoga = createYoga({
@@ -226,12 +230,17 @@ async function main(): Promise<void> {
       }
 
       if (req.url === '/ready' && req.method === 'GET') {
+        const mongo = isMongoReady()
+        const redis = await checkRedisReachability()
         const jwks = await checkJwksReachability(authSettings.zitadelIssuer)
-        const ready = !authSettings.jwtRequired || jwks.ok
+        const authReady = !authSettings.jwtRequired || jwks.ok
+        const ready = mongo && redis.ok && authReady
         res.writeHead(ready ? 200 : 503, { 'Content-Type': 'application/json' })
         res.end(
           JSON.stringify({
             status: ready ? 'ready' : 'not_ready',
+            mongo: mongo ? { ok: true } : { ok: false, reason: 'not connected' },
+            redis,
             jwks,
             auth: getAuthMetrics(),
           })
@@ -285,6 +294,10 @@ async function main(): Promise<void> {
   server.listen(PORT, () => {
     console.log(`Yoga subgraph running on http://localhost:${PORT}/graphql`)
     console.log(`Conta Azul connect UI: http://localhost:${PORT}/connect`)
+  })
+
+  void bootstrapMongo().catch((err) => {
+    console.error('[mongo] bootstrap failed (will retry via initMongo):', err)
   })
 
   void startWorkerSyncEventSubscriber().catch((err) => {

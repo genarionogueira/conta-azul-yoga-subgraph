@@ -33,11 +33,12 @@ describe('initMongo', () => {
 
   it('connects on first attempt', async () => {
     connectMock.mockResolvedValue(undefined)
-    const { initMongo, getDb } = await loadConnection()
+    const { initMongo, getDb, isMongoReady } = await loadConnection()
 
     await initMongo('mongodb://localhost:27017/test')
 
     expect(connectMock).toHaveBeenCalledTimes(1)
+    expect(isMongoReady()).toBe(true)
     expect(getDb()).toEqual({ name: 'test-db' })
   })
 
@@ -47,7 +48,7 @@ describe('initMongo', () => {
       .mockRejectedValueOnce(new Error('getaddrinfo EAI_AGAIN'))
       .mockResolvedValueOnce(undefined)
 
-    const { initMongo, getDb } = await loadConnection()
+    const { initMongo, getDb, isMongoReady } = await loadConnection()
     const pending = initMongo('mongodb://localhost:27017/test')
 
     await vi.advanceTimersByTimeAsync(5_000)
@@ -55,24 +56,28 @@ describe('initMongo', () => {
     await pending
 
     expect(connectMock).toHaveBeenCalledTimes(3)
+    expect(isMongoReady()).toBe(true)
     expect(getDb()).toEqual({ name: 'test-db' })
   })
 
-  it('throws after max connect attempts', async () => {
+  it('keeps retrying on persistent failure without throwing', async () => {
     connectMock.mockRejectedValue(new Error('persistent failure'))
 
-    const { initMongo } = await loadConnection()
+    const { initMongo, isMongoReady } = await loadConnection()
     const pending = initMongo('mongodb://localhost:27017/test')
 
-    const rejection = expect(pending).rejects.toThrow('persistent failure')
-
-    for (let i = 0; i < MAX_CONNECT_ATTEMPTS - 1; i++) {
+    for (let i = 0; i < 5; i++) {
       await vi.advanceTimersByTimeAsync(5_000)
     }
 
-    await rejection
-    expect(connectMock).toHaveBeenCalledTimes(12)
+    expect(connectMock).toHaveBeenCalledTimes(6)
+    expect(isMongoReady()).toBe(false)
+    expect(pending).toEqual(expect.any(Promise))
+
+    connectMock.mockResolvedValueOnce(undefined)
+    await vi.advanceTimersByTimeAsync(5_000)
+    await pending
+
+    expect(isMongoReady()).toBe(true)
   })
 })
-
-const MAX_CONNECT_ATTEMPTS = 12
