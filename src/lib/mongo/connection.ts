@@ -7,7 +7,7 @@ const MAX_CONNECT_ATTEMPTS = 5
 const ATTEMPT_BACKOFF_MS = 5_000
 
 const MONGO_CLIENT_OPTIONS = {
-  serverSelectionTimeoutMS: 60_000,
+  serverSelectionTimeoutMS: 30_000,
   connectTimeoutMS: 30_000,
   retryWrites: true,
 } as const
