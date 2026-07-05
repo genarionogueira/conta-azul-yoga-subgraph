@@ -3,7 +3,7 @@ import { MongoClient, type Db } from 'mongodb'
 let client: MongoClient | undefined
 let _db: Db | undefined
 
-const MAX_CONNECT_ATTEMPTS = 5
+const MAX_CONNECT_ATTEMPTS = 12
 const ATTEMPT_BACKOFF_MS = 5_000
 
 const MONGO_CLIENT_OPTIONS = {
