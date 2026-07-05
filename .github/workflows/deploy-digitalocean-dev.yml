@@ -172,7 +172,7 @@ jobs:
       - name: Notify avcd-api to refresh federation
         if: success()
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_INFRA_TOKEN }}
         run: |
           set -euo pipefail
           gh api repos/Avocado-Technology/avcd-api/dispatches \
