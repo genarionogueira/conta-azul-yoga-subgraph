@@ -184,6 +184,44 @@ See [web-dash zitadel-apollo-auth](../../../../web-dash/.cursor/skills/security/
 | GraphQL 401 with M2M token | Run `make sync-auth`; verify `ZITADEL_PROJECT_ID` matches token audience |
 | Mongo connection failed | Verify `MONGODB_URL` in Infisical; check droplet → cluster network |
 | Health check fails | Kamal waits on Docker health; verify `/health` in container |
+| `Docker daemon cannot spawn containers` in CI | Droplet Docker is hung — SSH and run **Droplet recovery** below |
+| `getaddrinfo EAI_AGAIN` in container logs | Set daemon-wide DNS (see **Droplet recovery**) and redeploy |
+
+## Droplet recovery (SSH to dev deploy host)
+
+When CI fails with `Docker daemon cannot spawn containers` or deploy healthchecks time out for minutes, the droplet Docker daemon is overloaded (often from prior failed deploy restart loops).
+
+```bash
+ssh deploy@143.198.109.11   # or your DO_DEPLOY_HOST
+
+# 1. Inspect state
+free -m
+docker ps -a | head -20
+docker stats --no-stream
+
+# 2. Set reliable DNS for all containers
+sudo install -d -m 755 /etc/docker
+sudo tee /etc/docker/daemon.json >/dev/null <<'JSON'
+{ "dns": ["8.8.8.8", "1.1.1.1", "169.254.169.254"] }
+JSON
+
+# 3. Restart Docker (brief downtime for all containers on droplet)
+sudo systemctl restart docker
+
+# 4. Verify daemon can spawn containers and resolve managed DBs
+docker run --rm alpine echo ok
+docker run --rm --network avcd_edge alpine sh -c \
+  'apk add --no-cache netcat-openbsd bind-tools >/dev/null; \
+   nc -zv avcd-dev-valkey-3728550-do-user-24376366-0.f.db.ondigitalocean.com 25061; \
+   dig +short SRV _mongodb._tcp.avcd-dev-mongo-1b007f0-e60b28c6.mongo.ondigitalocean.com'
+```
+
+Then retrigger deploy:
+
+```bash
+gh workflow run deploy-digitalocean-dev.yml -R Avocado-Technology/conta-azul-yoga-subgraph
+gh run watch
+```
 
 ## Makefile targets
 
