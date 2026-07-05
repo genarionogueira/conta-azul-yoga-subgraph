@@ -37,6 +37,7 @@ permissions:
   contents: read
   id-token: write
   packages: write
+  actions: write
 
 jobs:
   deploy:
@@ -167,3 +168,13 @@ jobs:
           done
           echo "::error::Edge health did not return \"status\":\"ok\" within 600s"
           exit 1
+
+      - name: Notify avcd-api to refresh federation
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GH_INFRA_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh api repos/Avocado-Technology/avcd-api/dispatches \
+            -f event_type=yoga-deployed \
+            || echo "::warning::Could not dispatch yoga-deployed to avcd-api (schedule compose still covers drift)"
