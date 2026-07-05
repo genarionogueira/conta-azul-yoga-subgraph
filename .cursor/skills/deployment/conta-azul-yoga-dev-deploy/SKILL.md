@@ -189,31 +189,45 @@ See [web-dash zitadel-apollo-auth](../../../../web-dash/.cursor/skills/security/
 
 ## Droplet recovery (SSH to dev deploy host)
 
-When CI fails with `Docker daemon cannot spawn containers` or deploy healthchecks time out for minutes, the droplet Docker daemon is overloaded (often from prior failed deploy restart loops).
+When CI fails with `Docker daemon cannot spawn containers`, SSH hangs at banner exchange, or containers log `getaddrinfo EAI_AGAIN`, the droplet needs a reboot and DNS fix.
+
+**Important:** On DO VPC droplets, public DNS (`8.8.8.8`) is often blocked from containers. Use the `avcd_edge` bridge gateway (`172.18.0.1`) with `systemd-resolved` `DNSStubListenerExtra`.
 
 ```bash
-ssh deploy@143.198.109.11   # or your DO_DEPLOY_HOST
+ssh -i ~/.ssh/deploy_key deploy@143.198.109.11   # or DO_DEPLOY_HOST
 
-# 1. Inspect state
-free -m
-docker ps -a | head -20
-docker stats --no-stream
+# 1. If SSH hangs: reboot from laptop
+doctl compute droplet-action reboot <droplet-id> --wait
 
-# 2. Set reliable DNS for all containers
-sudo install -d -m 755 /etc/docker
-sudo tee /etc/docker/daemon.json >/dev/null <<'JSON'
-{ "dns": ["8.8.8.8", "1.1.1.1", "169.254.169.254"] }
-JSON
+# 2. After SSH works — expose resolved on docker bridge
+GW=$(docker network inspect avcd_edge --format '{{range .IPAM.Config}}{{.Gateway}}{{end}}')
+sudo mkdir -p /etc/systemd/resolved.conf.d
+sudo tee /etc/systemd/resolved.conf.d/docker-dns.conf >/dev/null <<EOF
+[Resolve]
+DNS=67.207.67.2 67.207.67.3
+DNSStubListener=yes
+DNSStubListenerExtra=$GW
+EOF
+sudo systemctl restart systemd-resolved
 
-# 3. Restart Docker (brief downtime for all containers on droplet)
+# 3. Point Docker at bridge DNS (not 8.8.8.8)
+sudo tee /etc/docker/daemon.json >/dev/null <<EOF
+{
+  "dns": ["$GW"]
+}
+EOF
 sudo systemctl restart docker
 
-# 4. Verify daemon can spawn containers and resolve managed DBs
+# 4. Verify (10-iteration smoke)
 docker run --rm alpine echo ok
-docker run --rm --network avcd_edge alpine sh -c \
-  'apk add --no-cache netcat-openbsd bind-tools >/dev/null; \
-   nc -zv avcd-dev-valkey-3728550-do-user-24376366-0.f.db.ondigitalocean.com 25061; \
-   dig +short SRV _mongodb._tcp.avcd-dev-mongo-1b007f0-e60b28c6.mongo.ondigitalocean.com'
+docker run --rm --network avcd_edge alpine sh -c '
+  apk add --no-cache bind-tools netcat-openbsd >/dev/null
+  for i in $(seq 1 10); do
+    dig +short SRV _mongodb._tcp.avcd-dev-mongo-1b007f0-e60b28c6.mongo.ondigitalocean.com | grep -q . || exit 1
+    nc -zv avcd-dev-valkey-3728550-do-user-24376366-0.f.db.ondigitalocean.com 25061 >/dev/null 2>&1 || exit 1
+  done
+  echo all 10 ok
+'
 ```
 
 Then retrigger deploy:
