@@ -178,7 +178,6 @@ async function main(): Promise<void> {
   await ensureVendedoresIndexes(getDb())
   await ensureConnectionsIndexes(getDb())
   await ensureStoreSyncJobIndexes(getDb())
-  await startWorkerSyncEventSubscriber()
 
   const schema = await schemaPromise
   const isDev = process.env.NODE_ENV !== 'production'
@@ -286,6 +285,10 @@ async function main(): Promise<void> {
   server.listen(PORT, () => {
     console.log(`Yoga subgraph running on http://localhost:${PORT}/graphql`)
     console.log(`Conta Azul connect UI: http://localhost:${PORT}/connect`)
+  })
+
+  void startWorkerSyncEventSubscriber().catch((err) => {
+    console.error('[worker-events] subscriber failed to start:', err)
   })
 
   const shutdown = async () => {
