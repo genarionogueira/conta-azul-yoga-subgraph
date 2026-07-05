@@ -103,7 +103,7 @@ jobs:
 
       - name: Deploy Conta Azul Yoga Subgraph with Kamal
         id: kamal
-        uses: Avocado-Technology/avcd-actions/kamal-deploy@v5.7
+        uses: Avocado-Technology/avcd-actions/kamal-deploy@v5.8
         with:
           deploy_host: ${{ steps.deploy.outputs.ssh_host }}
           deploy_user: ${{ env.DEPLOY_USER }}
@@ -142,8 +142,11 @@ jobs:
           ssh-keyscan "$DO_DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
           ssh -o StrictHostKeyChecking=accept-new -i ~/.ssh/deploy_key \
             "${DO_DEPLOY_USER}@${DO_DEPLOY_HOST}" \
-            "docker ps --filter name=avcd-conta-azul-yoga-subgraph --format '{{.Names}} {{.Status}}'; \
-             docker logs avcd-conta-azul-yoga-subgraph-web --tail 100 2>&1 || true"
+            "docker ps -a --filter name=avcd-conta-azul-yoga-subgraph --format '{{.Names}} {{.Status}}'; \
+             RUNNING=\$(docker ps --filter name=avcd-conta-azul-yoga-subgraph --filter status=running --format '{{.Names}}' | head -1); \
+             if [ -n \"\$RUNNING\" ]; then docker logs \"\$RUNNING\" --tail 100 2>&1; \
+             else FAILED=\$(docker ps -a --filter name=avcd-conta-azul-yoga-subgraph --filter status=exited --format '{{.Names}}' | head -1); \
+               [ -n \"\$FAILED\" ] && docker logs \"\$FAILED\" --tail 100 2>&1 || true; fi"
 
       - name: Verify edge health (Traefik propagation)
         env:
