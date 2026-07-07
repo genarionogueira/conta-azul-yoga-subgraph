@@ -3,7 +3,6 @@ import type { Redis } from 'ioredis'
 const TOKEN_KEY_PREFIX = 'conta_azul:token:'
 const STORE_LINK_PREFIX = 'conta_azul:store_link:'
 const CONNECTED_STORES_PREFIX = 'conta_azul:connected_stores:'
-const TTL_BUFFER_MS = 24 * 60 * 60 * 1000
 const REFRESH_BUFFER_MS = 5 * 60 * 1000
 
 export interface ContaAzulToken {
@@ -45,11 +44,6 @@ function connectedStoresKey(tenantId: string): string {
 
 function tokenNeedsRefresh(token: ContaAzulToken): boolean {
   return Date.now() >= token.expires_at - REFRESH_BUFFER_MS
-}
-
-function ttlSeconds(token: ContaAzulToken): number {
-  const remainingMs = token.expires_at - Date.now() + TTL_BUFFER_MS
-  return Math.max(Math.ceil(remainingMs / 1000), 60)
 }
 
 function parseToken(raw: string): ContaAzulToken {
@@ -112,7 +106,9 @@ export class TenantTokenStore {
     const connectedAt = token.connected_at ?? Date.now()
     const stored: ContaAzulToken = { ...token, connected_at: connectedAt }
     const key = tokenKey(tenantId, connectionId)
-    await this.redis.setex(key, ttlSeconds(stored), `plain:${JSON.stringify(stored)}`)
+    // Persist without Redis TTL — refresh_token must survive until explicit disconnect.
+    // Access-token expiry is handled by ensureFreshToken() before API calls.
+    await this.redis.set(key, `plain:${JSON.stringify(stored)}`)
     await this.redis.set(storeLinkKey(tenantId, storeId), connectionId)
     await this.redis.zadd(connectedStoresKey(tenantId), connectedAt, storeId)
     await this.redis.del(legacyTokenKey(tenantId, storeId))
@@ -181,8 +177,6 @@ export class TenantTokenStore {
       const token = await this.getToken(tenantId, storeId)
       if (token) {
         connected.push(storeId)
-      } else {
-        await this.redis.zrem(connectedStoresKey(tenantId), storeId)
       }
     }
 

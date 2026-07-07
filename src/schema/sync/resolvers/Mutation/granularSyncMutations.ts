@@ -1,6 +1,7 @@
 import type { AppContext } from '../../../../context.js'
 import { requireWorkerAuth } from '../../../../lib/auth/worker-auth.js'
 import { categorySyncService } from '../../../../lib/category-sync/index.js'
+import { connectionRepository } from '../../../../lib/credentials/index.js'
 import { mapRateLimitError } from '../../../../lib/conta-azul-api/map-rate-limit-error.js'
 import { createRedisClient } from '../../../../lib/redis/create-redis-client.js'
 import { enqueueStoreReconcileJob, isStoreDisconnectInProgress } from '../../../../lib/sync/store-sync-job-service.js'
@@ -27,19 +28,27 @@ export async function syncConnectedStores(
   context: AppContext
 ) {
   requireWorkerAuth(context)
-  const tenantIds = await listTenantIds(
-    sharedRedis,
-    tenantDiscoveryMode(),
-    defaultDevTenantId()
+  const tenantIds = new Set(
+    await listTenantIds(sharedRedis, tenantDiscoveryMode(), defaultDevTenantId())
   )
+  for (const tenantId of await connectionRepository.listActiveTenantIds()) {
+    tenantIds.add(tenantId)
+  }
+
+  const seen = new Set<string>()
   const stores: Array<{ tenantId: string; storeId: string }> = []
-  for (const tenantId of tenantIds) {
-    const storeIds = await listConnectedStoreIdsForTenant(
+  for (const tenantId of [...tenantIds].sort()) {
+    const redisStoreIds = await listConnectedStoreIdsForTenant(
       sharedRedis,
       tenantId,
       defaultDevTenantId()
     )
+    const mongoStoreIds = await connectionRepository.listActiveStoreIdsByTenant(tenantId)
+    const storeIds = [...new Set([...redisStoreIds, ...mongoStoreIds])].sort()
     for (const storeId of storeIds) {
+      const key = `${tenantId}:${storeId}`
+      if (seen.has(key)) continue
+      seen.add(key)
       if (await isStoreDisconnectInProgress(tenantId, storeId)) {
         continue
       }

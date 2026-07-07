@@ -187,6 +187,31 @@ export class ConnectionRepository {
     return docs.map((doc) => normalizeConnectionDocument(doc))
   }
 
+  async listActiveStoreIdsByTenant(tenantId: string): Promise<string[]> {
+    const docs = await this.collection()
+      .find({ tenantId, status: 'ACTIVE' })
+      .sort({ storeId: 1 })
+      .toArray()
+    return docs.map((doc) => resolveStoreId(normalizeConnectionDocument(doc)))
+  }
+
+  async listAllActivePairs(): Promise<Array<{ tenantId: string; storeId: string }>> {
+    const docs = await this.collection().find({ status: 'ACTIVE' }).toArray()
+    return docs
+      .map((doc) => normalizeConnectionDocument(doc))
+      .map((doc) => ({ tenantId: doc.tenantId, storeId: resolveStoreId(doc) }))
+      .sort((a, b) =>
+        a.tenantId === b.tenantId
+          ? a.storeId.localeCompare(b.storeId)
+          : a.tenantId.localeCompare(b.tenantId)
+      )
+  }
+
+  async listActiveTenantIds(): Promise<string[]> {
+    const rows = await this.collection().distinct('tenantId', { status: 'ACTIVE' })
+    return (rows as string[]).filter(Boolean).sort()
+  }
+
   async hasSyncedData(tenantId: string, connectionId: string): Promise<boolean> {
     const db = this.getDb()
     for (const collectionName of SYNCED_COLLECTIONS) {

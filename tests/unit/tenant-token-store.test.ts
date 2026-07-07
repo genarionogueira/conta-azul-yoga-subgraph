@@ -96,9 +96,8 @@ describe('TenantTokenStore', () => {
     const result = await store.ensureFreshToken(tenantId, storeId)
 
     expect(result.access_token).toBe('new-access')
-    expect(redis.setex).toHaveBeenCalledWith(
+    expect(redis.set).toHaveBeenCalledWith(
       `conta_azul:token:${tenantId}:${connectionId}`,
-      expect.any(Number),
       expect.stringContaining('new-access')
     )
   })
@@ -121,7 +120,7 @@ describe('TenantTokenStore', () => {
 
     expect(result).toEqual(fresh)
     expect(fetch).not.toHaveBeenCalled()
-    expect(redis.setex).not.toHaveBeenCalled()
+    expect(redis.set).not.toHaveBeenCalled()
   })
 
   it('GivenMissingToken_WhenEnsureFresh_ThenThrowsTokenNotFoundError', async () => {
@@ -181,7 +180,7 @@ describe('TenantTokenStore', () => {
     expect(result).toEqual([])
   })
 
-  it('GivenStaleIndexEntry_WhenListConnectedStoreIds_ThenRemovesOrphanAndReturnsValid', async () => {
+  it('GivenStaleIndexEntry_WhenListConnectedStoreIds_ThenSkipsOrphanWithoutZrem', async () => {
     redis.zrange.mockResolvedValue(['store-a', 'store-b'])
     redis.get.mockImplementation(async (key: string) => {
       if (key.includes('store-a')) {
@@ -198,7 +197,7 @@ describe('TenantTokenStore', () => {
     const result = await store.listConnectedStoreIds(tenantId)
 
     expect(result).toEqual(['store-a'])
-    expect(redis.zrem).toHaveBeenCalledWith(`conta_azul:connected_stores:${tenantId}`, 'store-b')
+    expect(redis.zrem).not.toHaveBeenCalled()
   })
 
   it('GivenExistingToken_WhenDeleteConnection_ThenKeyRemoved', async () => {
