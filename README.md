@@ -27,7 +27,7 @@ OAuth tokens are stored per tenant:
 
 | Key | Purpose |
 |-----|---------|
-| `conta_azul:token:{tenantId}:{storeId}` | OAuth token (TTL) |
+| `conta_azul:token:{tenantId}:{connectionId}` | OAuth token (**no Redis TTL** — survives until disconnect; access-token refresh is app-managed) |
 | `conta_azul:connected_stores:{tenantId}` | ZSET index of connected store IDs |
 | `conta_azul:oauth:state:{state}` | OAuth state (includes `tenantId`) |
 
