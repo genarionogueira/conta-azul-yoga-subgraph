@@ -26,7 +26,7 @@ describe('reconcileSaleItemsForSale', () => {
     } as unknown as Db
   })
 
-  it('GivenNewItems_WhenReconcile_ThenInsertsDocuments', async () => {
+  it('GivenNewItems_WhenReconcile_ThenUpsertsDocuments', async () => {
     collection.find.mockReturnValue({
       toArray: async () => [],
     })
@@ -50,13 +50,17 @@ describe('reconcileSaleItemsForSale', () => {
     )
 
     expect(result.synced).toBe(1)
-    expect(collection.insertOne).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: 'line-1',
-        saleId: 'sale-1',
-        tenantId: 'tenant-1',
-        storeId: 'store-1',
-      })
+    expect(collection.updateOne).toHaveBeenCalledWith(
+      { tenantId: 'tenant-1', storeId: 'store-1', id: 'line-1' },
+      {
+        $set: expect.objectContaining({
+          id: 'line-1',
+          saleId: 'sale-1',
+          tenantId: 'tenant-1',
+          storeId: 'store-1',
+        }),
+      },
+      { upsert: true }
     )
   })
 
@@ -160,6 +164,103 @@ describe('reconcileSaleItemsForSale', () => {
 
     expect(result.deleted).toBe(1)
     expect(collection.deleteMany).toHaveBeenCalled()
+  })
+
+  it('GivenNewLineItem_WhenReconcile_ThenUpdateOneUpsertTrueNotInsertOne', async () => {
+    collection.find.mockReturnValue({ toArray: async () => [] })
+    collection.updateOne.mockResolvedValue({ upsertedCount: 1, modifiedCount: 0 })
+
+    await reconcileSaleItemsForSale(
+      db,
+      'sale_items',
+      'tenant-1',
+      'loja-butanta',
+      'sale-1',
+      [{ id: 'line-1', saleId: 'sale-1', nome: 'Widget' }]
+    )
+
+    expect(collection.updateOne).toHaveBeenCalledWith(
+      { tenantId: 'tenant-1', storeId: 'loja-butanta', id: 'line-1' },
+      {
+        $set: expect.objectContaining({
+          id: 'line-1',
+          saleId: 'sale-1',
+          tenantId: 'tenant-1',
+          storeId: 'loja-butanta',
+        }),
+      },
+      { upsert: true }
+    )
+    expect(collection.insertOne).not.toHaveBeenCalled()
+  })
+
+  it('GivenSameSaleIdLinesOnTwoStores_WhenReconcile_ThenStoreIdsStayIsolated', async () => {
+    collection.find.mockReturnValue({ toArray: async () => [] })
+    collection.updateOne.mockResolvedValue({ upsertedCount: 1, modifiedCount: 0 })
+    const line = { id: 'line-1', saleId: 'sale-1', nome: 'Widget' }
+
+    await reconcileSaleItemsForSale(
+      db,
+      'sale_items',
+      'tenant-1',
+      'loja-butanta',
+      'sale-1',
+      [line]
+    )
+    await reconcileSaleItemsForSale(
+      db,
+      'sale_items',
+      'tenant-1',
+      'loja-santo-amaro',
+      'sale-1',
+      [line]
+    )
+
+    expect(collection.updateOne.mock.calls.map(([filter]) => filter)).toEqual([
+      { tenantId: 'tenant-1', storeId: 'loja-butanta', id: 'line-1' },
+      { tenantId: 'tenant-1', storeId: 'loja-santo-amaro', id: 'line-1' },
+    ])
+  })
+
+  it('GivenStaleLineIdsForSale_WhenReconcile_ThenDeleteManyScopedToTenantStoreSaleId', async () => {
+    collection.find.mockReturnValue({
+      toArray: async () => [{ id: 'stale-line', saleId: 'sale-1' }],
+    })
+    collection.deleteMany.mockResolvedValue({ deletedCount: 1 })
+
+    await reconcileSaleItemsForSale(
+      db,
+      'sale_items',
+      'tenant-1',
+      'loja-butanta',
+      'sale-1',
+      []
+    )
+
+    expect(collection.deleteMany).toHaveBeenCalledWith({
+      tenantId: 'tenant-1',
+      storeId: 'loja-butanta',
+      saleId: 'sale-1',
+      id: { $in: ['stale-line'] },
+    })
+  })
+
+  it('GivenDuplicateLineIdInBatch_WhenReconcile_ThenNoInsertOne', async () => {
+    collection.find.mockReturnValue({ toArray: async () => [] })
+    collection.updateOne.mockResolvedValue({ upsertedCount: 1, modifiedCount: 0 })
+    const line = { id: 'line-1', saleId: 'sale-1', nome: 'Widget' }
+
+    await reconcileSaleItemsForSale(
+      db,
+      'sale_items',
+      'tenant-1',
+      'loja-butanta',
+      'sale-1',
+      [line, line]
+    )
+
+    expect(collection.updateOne).toHaveBeenCalledTimes(2)
+    expect(collection.insertOne).not.toHaveBeenCalled()
   })
 })
 

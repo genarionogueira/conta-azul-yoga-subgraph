@@ -23,7 +23,7 @@ INFISICAL_SECRET_KEYS_FILE ?= config/infisical-secret-keys.list
 
 .PHONY: help dev dev-down dev-logs down logs compose-config test test-unit test-sync-auth test-e2e test-e2e-auth build generate-types print-schema sync-auth test-compose-worker local-mongo \
 	infisical-check pull-secrets upload-secrets validate-secrets bootstrap-deploy-secrets set-github-env \
-	migrate-tenant-id reconcile-connections clean-dev-seeds migrate-total-faturado
+	migrate-tenant-id reconcile-connections clean-dev-seeds migrate-total-faturado dedupe-entity-ids
 
 help:
 	@echo "Conta Azul Yoga Subgraph — Local Development Commands:"
@@ -47,6 +47,7 @@ help:
 	@echo "  make sync-auth       Fetch DEV_AUTH_BEARER via scripts/sync-dev-auth.sh"
 	@echo "  make migrate-tenant-id  Migrate Redis + Mongo tenant IDs (SOURCE_TENANT, TARGET_TENANT, DRY_RUN)"
 	@echo "  make migrate-total-faturado  Backfill totalFaturado from legacy valorTotal on sales docs (MONGO_URL, DRY_RUN=1)"
+	@echo "  make dedupe-entity-ids  Dedupe entities; apply mode also creates unique indexes (MONGO_URL, DRY_RUN=1 default)"
 	@echo "  make clean-dev-seeds     Dev-only: remove WireMock seed sales from mcp-cursor-test (DRY_RUN=1 default)"
 	@echo "  make reconcile-connections  Report/fix Redis zset drift for ACTIVE Mongo connections (ARGS=--fix-zset)"
 	@echo "  make build           Build Docker image"
@@ -250,3 +251,8 @@ clean-dev-seeds:
 migrate-total-faturado:
 	@MONGO_URL="$(MONGO_URL)" DB_NAME="$(DB_NAME)" DRY_RUN="$(DRY_RUN)" \
 	  node --import tsx scripts/migrate-total-faturado.ts
+
+dedupe-entity-ids:
+	@test -n "$(MONGO_URL)" || (echo "MONGO_URL is required" && exit 1)
+	@MONGO_URL="$(MONGO_URL)" DB_NAME="$(DB_NAME)" DRY_RUN="$${DRY_RUN:-1}" \
+	  node --import tsx scripts/dedupe-entity-ids.ts

@@ -52,4 +52,41 @@ describe('upsertDocuments', () => {
       { upsert: true }
     )
   })
+
+  it('GivenPersistUpsert_WhenCalled_ThenFilterIsTenantStoreId', async () => {
+    const doc = normalizePersistDocument(
+      { id: 'sale-2', data: { tipo: 'VENDA' } },
+      'tenant-2',
+      'store-2'
+    )
+
+    await upsertDocuments(db, 'sales', 'tenant-2', 'store-2', [doc])
+
+    expect(collection.updateOne.mock.calls[0]?.[0]).toEqual({
+      tenantId: 'tenant-2',
+      storeId: 'store-2',
+      id: 'sale-2',
+    })
+  })
+
+  it('GivenTwoStoresSameDocId_WhenUpsert_ThenCallsUseDistinctStoreIdFilters', async () => {
+    const butanta = normalizePersistDocument(
+      { id: 'sale-1', data: { tipo: 'VENDA' } },
+      'tenant-1',
+      'loja-butanta'
+    )
+    const santoAmaro = normalizePersistDocument(
+      { id: 'sale-1', data: { tipo: 'VENDA' } },
+      'tenant-1',
+      'loja-santo-amaro'
+    )
+
+    await upsertDocuments(db, 'sales', 'tenant-1', 'loja-butanta', [butanta])
+    await upsertDocuments(db, 'sales', 'tenant-1', 'loja-santo-amaro', [santoAmaro])
+
+    expect(collection.updateOne.mock.calls.map(([filter]) => filter)).toEqual([
+      { tenantId: 'tenant-1', storeId: 'loja-butanta', id: 'sale-1' },
+      { tenantId: 'tenant-1', storeId: 'loja-santo-amaro', id: 'sale-1' },
+    ])
+  })
 })
