@@ -28,8 +28,24 @@ export async function reconcileSalesToMongo(
   const col = db.collection(collectionName)
 
   const existingDocs = await col
-    .find({ tenantId, storeId })
-    .limit(10_000)
+    .find(
+      { tenantId, storeId },
+      {
+        projection: {
+          id: 1,
+          numero: 1,
+          data: 1,
+          dataAlteracao: 1,
+          tipo: 1,
+          situacaoNome: 1,
+          situacaoDescricao: 1,
+          clienteNome: 1,
+          clienteId: 1,
+          origem: 1,
+          totalFaturado: 1,
+        },
+      }
+    )
     .toArray()
 
   const existingById = new Map<string, Record<string, unknown>>()
@@ -46,14 +62,29 @@ export async function reconcileSalesToMongo(
 
   for (const item of items) {
     const existing = existingById.get(item.id)
+    const document = {
+      id: item.id,
+      numero: item.numero ?? null,
+      data: item.data ?? null,
+      dataAlteracao: item.dataAlteracao ?? null,
+      tipo: item.tipo ?? null,
+      situacaoNome: item.situacaoNome ?? null,
+      situacaoDescricao: item.situacaoDescricao ?? null,
+      clienteNome: item.clienteNome ?? null,
+      clienteId: item.clienteId ?? null,
+      origem: item.origem ?? null,
+      totalFaturado: item.totalFaturado ?? null,
+      tenantId,
+      storeId,
+      ...(connectionId ? { connectionId } : {}),
+      _syncedAt: now,
+    }
     if (existing === undefined) {
-      await col.insertOne({
-        ...item,
-        tenantId,
-        storeId,
-        ...(connectionId ? { connectionId } : {}),
-        _syncedAt: now,
-      })
+      await col.updateOne(
+        { tenantId, storeId, id: item.id },
+        { $set: document },
+        { upsert: true }
+      )
       inserted += 1
       continue
     }
@@ -64,21 +95,8 @@ export async function reconcileSalesToMongo(
 
     await col.updateOne(
       { tenantId, storeId, id: item.id },
-      {
-        $set: {
-          numero: item.numero ?? null,
-          data: item.data ?? null,
-          dataAlteracao: item.dataAlteracao ?? null,
-          tipo: item.tipo ?? null,
-          situacaoNome: item.situacaoNome ?? null,
-          situacaoDescricao: item.situacaoDescricao ?? null,
-          clienteNome: item.clienteNome ?? null,
-          clienteId: item.clienteId ?? null,
-          origem: item.origem ?? null,
-          totalFaturado: item.totalFaturado ?? null,
-          _syncedAt: now,
-        },
-      }
+      { $set: document },
+      { upsert: true }
     )
     updated += 1
   }

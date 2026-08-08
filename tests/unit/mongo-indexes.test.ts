@@ -6,6 +6,7 @@ import {
   ensureSaleItemIndexes,
   ensureSalesIndexes,
   ensureStoreSyncEventIndexes,
+  ensureVendedoresIndexes,
 } from '../../src/lib/mongo/indexes.js'
 import type { Db } from 'mongodb'
 
@@ -131,5 +132,128 @@ describe('ensureSaleItemIndexes', () => {
     expect(createIndex.mock.calls.some(
       (call) => JSON.stringify(call[0]) === JSON.stringify({ tenantId: 1, storeId: 1, id: 1 })
     )).toBe(true)
+  })
+})
+
+function hasUniqueIdentityIndex(createIndex: ReturnType<typeof vi.fn>): boolean {
+  return createIndex.mock.calls.some(
+    (call) =>
+      JSON.stringify(call[0]) ===
+        JSON.stringify({ tenantId: 1, storeId: 1, id: 1 }) &&
+      call[1]?.unique === true &&
+      JSON.stringify(call[1]?.partialFilterExpression) ===
+        JSON.stringify({
+          tenantId: { $type: 'string' },
+          storeId: { $type: 'string' },
+          id: { $type: 'string' },
+        })
+  )
+}
+
+describe('entity identity indexes', () => {
+  it('GivenEnsureSalesIndexes_WhenCalled_ThenIdentityKeyIsUniqueTrue', async () => {
+    const createIndex = vi.fn().mockResolvedValue('ok')
+    const db = {
+      collection: vi.fn().mockReturnValue({ createIndex }),
+    } as unknown as Db
+
+    await ensureSalesIndexes(db)
+
+    expect(hasUniqueIdentityIndex(createIndex)).toBe(true)
+  })
+
+  it('GivenEnsureSaleItemIndexes_WhenCalled_ThenIdentityKeyIsUniqueTrue', async () => {
+    const createIndex = vi.fn().mockResolvedValue('ok')
+    const db = {
+      collection: vi.fn().mockReturnValue({ createIndex }),
+    } as unknown as Db
+
+    await ensureSaleItemIndexes(db)
+
+    expect(hasUniqueIdentityIndex(createIndex)).toBe(true)
+  })
+
+  it('GivenEnsureCategoriesIndexes_WhenCalled_ThenIdentityKeyIsUniqueTrue', async () => {
+    const createIndex = vi.fn().mockResolvedValue('ok')
+    const db = {
+      collection: vi.fn().mockReturnValue({ createIndex }),
+    } as unknown as Db
+
+    await ensureCategoriesIndexes(db)
+
+    expect(hasUniqueIdentityIndex(createIndex)).toBe(true)
+  })
+
+  it('GivenEnsureVendedoresIndexes_WhenCalled_ThenIdentityKeyIsUniqueTrue', async () => {
+    const createIndex = vi.fn().mockResolvedValue('ok')
+    const db = {
+      collection: vi.fn().mockReturnValue({ createIndex }),
+    } as unknown as Db
+
+    await ensureVendedoresIndexes(db)
+
+    expect(hasUniqueIdentityIndex(createIndex)).toBe(true)
+  })
+
+  it('GivenIndexOptionsConflict85AndUniqueTrue_WhenCreateIndexSafe_ThenDropIndexAndRecreate', async () => {
+    const conflict = new MongoServerError('IndexOptionsConflict')
+    conflict.code = 85
+    let identityAttempts = 0
+    const createIndex = vi.fn().mockImplementation(
+      async (key: Record<string, number>, options?: { unique?: boolean }) => {
+        if (
+          JSON.stringify(key) ===
+            JSON.stringify({ tenantId: 1, storeId: 1, id: 1 }) &&
+          options?.unique &&
+          identityAttempts++ === 0
+        ) {
+          throw conflict
+        }
+        return 'ok'
+      }
+    )
+    const dropIndex = vi.fn().mockResolvedValue(undefined)
+    const db = {
+      collection: vi.fn().mockReturnValue({ createIndex, dropIndex }),
+    } as unknown as Db
+
+    await ensureSalesIndexes(db)
+
+    expect(dropIndex).toHaveBeenCalledWith('tenantId_1_storeId_1_id_1')
+    expect(identityAttempts).toBe(2)
+  })
+
+  it('GivenIndexOptionsConflict85AndNotUnique_WhenCreateIndexSafe_ThenSwallowsWithoutThrow', async () => {
+    const conflict = new MongoServerError('IndexOptionsConflict')
+    conflict.code = 85
+    const createIndex = vi
+      .fn()
+      .mockRejectedValueOnce(conflict)
+      .mockResolvedValue('ok')
+    const dropIndex = vi.fn()
+    const db = {
+      collection: vi.fn().mockReturnValue({ createIndex, dropIndex }),
+    } as unknown as Db
+
+    await expect(ensureCategoriesIndexes(db)).resolves.toBeUndefined()
+    expect(dropIndex).not.toHaveBeenCalled()
+  })
+
+  it('GivenIndexKeySpecsConflict86_WhenCreateIndexSafe_ThenDropAndRecreate', async () => {
+    const conflict = new MongoServerError('IndexKeySpecsConflict')
+    conflict.code = 86
+    const createIndex = vi
+      .fn()
+      .mockRejectedValueOnce(conflict)
+      .mockResolvedValue('ok')
+    const dropIndex = vi.fn().mockResolvedValue(undefined)
+    const db = {
+      collection: vi.fn().mockReturnValue({ createIndex, dropIndex }),
+    } as unknown as Db
+
+    await ensureCategoriesIndexes(db)
+
+    expect(dropIndex).toHaveBeenCalledWith('storeId_1')
+    expect(createIndex).toHaveBeenCalledTimes(9)
   })
 })

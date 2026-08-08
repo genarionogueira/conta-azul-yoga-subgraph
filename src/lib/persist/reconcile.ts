@@ -55,7 +55,9 @@ export async function reconcileDocuments(
     listFilter.saleId = scope.saleId
   }
 
-  const existingDocs = await col.find(listFilter).limit(10_000).toArray()
+  const existingDocs = await col
+    .find(listFilter, { projection: { id: 1 } })
+    .toArray()
   const existingById = new Map<string, Record<string, unknown>>()
   for (const doc of existingDocs) {
     if (doc.id != null) {
@@ -73,15 +75,12 @@ export async function reconcileDocuments(
       filter.saleId = scope.saleId
     }
 
-    const existing = existingById.get(id)
-    if (existing === undefined) {
-      await col.insertOne(doc)
-      synced += 1
-      continue
-    }
-
-    const result = await col.updateOne(filter, { $set: doc })
-    if (result.modifiedCount > 0) {
+    const result = await col.updateOne(
+      filter,
+      { $set: doc },
+      { upsert: true }
+    )
+    if (result.upsertedCount > 0 || result.modifiedCount > 0) {
       synced += 1
     }
   }

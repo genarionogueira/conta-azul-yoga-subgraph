@@ -19,8 +19,10 @@ export async function reconcileCategoriesToMongo(
   const col = db.collection(collectionName)
 
   const existingDocs = await col
-    .find({ tenantId, storeId })
-    .limit(10_000)
+    .find(
+      { tenantId, storeId },
+      { projection: { id: 1, nome: 1, tipo: 1 } }
+    )
     .toArray()
 
   const existingById = new Map<string, Record<string, unknown>>()
@@ -37,14 +39,19 @@ export async function reconcileCategoriesToMongo(
 
   for (const item of items) {
     const existing = existingById.get(item.id)
+    const document = {
+      ...item,
+      tenantId,
+      storeId,
+      ...(connectionId ? { connectionId } : {}),
+      _syncedAt: now,
+    }
     if (existing === undefined) {
-      await col.insertOne({
-        ...item,
-        tenantId,
-        storeId,
-        ...(connectionId ? { connectionId } : {}),
-        _syncedAt: now,
-      })
+      await col.updateOne(
+        { tenantId, storeId, id: item.id },
+        { $set: document },
+        { upsert: true }
+      )
       inserted += 1
       continue
     }
@@ -55,13 +62,8 @@ export async function reconcileCategoriesToMongo(
 
     await col.updateOne(
       { tenantId, storeId, id: item.id },
-      {
-        $set: {
-          nome: item.nome,
-          tipo: item.tipo,
-          _syncedAt: now,
-        },
-      }
+      { $set: document },
+      { upsert: true }
     )
     updated += 1
   }

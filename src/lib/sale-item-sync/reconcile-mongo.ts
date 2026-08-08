@@ -25,7 +25,24 @@ export async function reconcileSaleItemsForSale(
 ): Promise<{ synced: number; deleted: number }> {
   const col = db.collection(collectionName)
 
-  const existingDocs = await col.find({ tenantId, storeId, saleId }).toArray()
+  const existingDocs = await col
+    .find(
+      { tenantId, storeId, saleId },
+      {
+        projection: {
+          id: 1,
+          saleId: 1,
+          produtoId: 1,
+          nome: 1,
+          descricao: 1,
+          tipo: 1,
+          quantidade: 1,
+          valor: 1,
+          custo: 1,
+        },
+      }
+    )
+    .toArray()
   const existingById = new Map<string, Record<string, unknown>>()
   for (const doc of existingDocs) {
     if (doc.id != null) {
@@ -39,14 +56,27 @@ export async function reconcileSaleItemsForSale(
 
   for (const item of items) {
     const existing = existingById.get(item.id)
+    const document = {
+      id: item.id,
+      saleId: item.saleId,
+      produtoId: item.produtoId ?? null,
+      nome: item.nome ?? null,
+      descricao: item.descricao ?? null,
+      tipo: item.tipo ?? null,
+      quantidade: item.quantidade ?? null,
+      valor: item.valor ?? null,
+      custo: item.custo ?? null,
+      tenantId,
+      storeId,
+      ...(connectionId ? { connectionId } : {}),
+      _syncedAt: now,
+    }
     if (existing === undefined) {
-      await col.insertOne({
-        ...item,
-        tenantId,
-        storeId,
-        ...(connectionId ? { connectionId } : {}),
-        _syncedAt: now,
-      })
+      await col.updateOne(
+        { tenantId, storeId, id: item.id },
+        { $set: document },
+        { upsert: true }
+      )
       synced += 1
       continue
     }
@@ -57,19 +87,8 @@ export async function reconcileSaleItemsForSale(
 
     await col.updateOne(
       { tenantId, storeId, id: item.id },
-      {
-        $set: {
-          saleId: item.saleId,
-          produtoId: item.produtoId ?? null,
-          nome: item.nome ?? null,
-          descricao: item.descricao ?? null,
-          tipo: item.tipo ?? null,
-          quantidade: item.quantidade ?? null,
-          valor: item.valor ?? null,
-          custo: item.custo ?? null,
-          _syncedAt: now,
-        },
-      }
+      { $set: document },
+      { upsert: true }
     )
     synced += 1
   }
