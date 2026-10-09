@@ -28,6 +28,7 @@ on:
           - deploy
           - setup
           - redeploy
+          - remove
 
 concurrency:
   group: deploy-conta-azul-yoga-subgraph-do-dev
@@ -40,7 +41,34 @@ permissions:
   actions: write
 
 jobs:
+  stop:
+    if: github.event_name == 'workflow_dispatch' && inputs.kamal_command == 'remove'
+    runs-on: ubuntu-latest
+    environment: development
+    env:
+      DEPLOY_USER: ${{ vars.DO_DEPLOY_USER || secrets.DO_DEPLOY_USER || 'deploy' }}
+    steps:
+      - name: Stop Conta Azul Yoga containers on dev
+        env:
+          DO_DEPLOY_HOST: ${{ vars.DO_DEPLOY_HOST }}
+          DO_DEPLOY_SSH_KEY: ${{ secrets.DO_DEPLOY_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "${DO_DEPLOY_HOST}" ] || { echo "::error::DO_DEPLOY_HOST is empty"; exit 1; }
+          [ -n "${DO_DEPLOY_SSH_KEY}" ] || { echo "::error::DO_DEPLOY_SSH_KEY is empty"; exit 1; }
+          install -d -m 700 ~/.ssh
+          umask 077
+          printf '%s\n' "$DO_DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan "$DO_DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          ssh -o StrictHostKeyChecking=accept-new -i ~/.ssh/deploy_key \
+            "${DEPLOY_USER}@${DO_DEPLOY_HOST}" \
+            "ids=\$(docker ps -aq --filter name=avcd-conta-azul-yoga-subgraph); \
+             if [ -n \"\$ids\" ]; then docker rm -f \$ids; fi; \
+             docker ps -a --filter name=avcd-conta-azul-yoga-subgraph --format '{{.Names}} {{.Status}}'"
+
   deploy:
+    if: github.event_name != 'workflow_dispatch' || inputs.kamal_command != 'remove'
     runs-on: ubuntu-latest
     environment: development
     env:
