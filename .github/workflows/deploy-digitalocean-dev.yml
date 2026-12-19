@@ -132,7 +132,7 @@ jobs:
 
       - name: Deploy Conta Azul Yoga Subgraph with Kamal
         id: kamal
-        uses: Avocado-Technology/avcd-actions/kamal-deploy@v5.10
+        uses: Avocado-Technology/avcd-actions/kamal-deploy@v5.11
         with:
           deploy_host: ${{ steps.deploy.outputs.ssh_host }}
           deploy_user: ${{ env.DEPLOY_USER }}
