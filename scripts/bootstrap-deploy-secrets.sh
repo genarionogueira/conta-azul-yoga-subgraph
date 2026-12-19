@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build .env.development from local .env.local + managed Valkey REDIS_URI (db index 2).
+# Build .env.development from local .env.local + managed Valkey REDIS_URI (db index 5).
 # Does not commit secrets — output is gitignored (.env.development).
 set -euo pipefail
 
@@ -15,7 +15,7 @@ if [[ -z "$ENV_FILE" ]]; then
   fi
 fi
 OUT_FILE="${OUT_FILE:-.env.development}"
-REDIS_DB_INDEX="${REDIS_DB_INDEX:-2}"
+REDIS_DB_INDEX="${REDIS_DB_INDEX:-5}"
 INFISICAL_CREDENTIALS_FILE="${INFISICAL_CREDENTIALS_FILE:-../infisical/.env}"
 INFISICAL_API_URL="${INFISICAL_API_URL:-https://secrets.avcd.ai/api}"
 
