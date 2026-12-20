@@ -224,7 +224,7 @@ docker run --rm --network avcd_edge alpine sh -c '
   apk add --no-cache bind-tools netcat-openbsd >/dev/null
   for i in $(seq 1 10); do
     dig +short SRV _mongodb._tcp.avcd-dev-mongo-1b007f0-e60b28c6.mongo.ondigitalocean.com | grep -q . || exit 1
-    nc -zv avcd-dev-valkey-3728550-do-user-24376366-0.f.db.ondigitalocean.com 25061 >/dev/null 2>&1 || exit 1
+    nc -zv avcd-infra-valkey-a0e7ee1-do-user-24376366-0.f.db.ondigitalocean.com 25061 >/dev/null 2>&1 || exit 1
   done
   echo all 10 ok
 '
